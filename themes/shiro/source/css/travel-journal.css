@@ -114,8 +114,16 @@ html.dark .travel-map-terrain {opacity:.3;}
 .travel-entry:last-child {background:none;}
 .travel-entry .travel-place-title {font:400 18px/1.5 var(--display);letter-spacing:.5px;margin-bottom:12px;}
 .travel-entry p {font-size:13px;line-height:1.9;white-space:pre-wrap;margin:0 0 12px;}
-.travel-photo-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:26px;margin:0;padding:10px 6px 4px;}
+.travel-photo-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin:0;padding:10px 6px 4px;}
 .travel-entry.has-writing .travel-photo-grid {margin-top:17px;}
+/* 一竖两横组成独立照片组，竖图跨两行，横图依次上下排列。 */
+.travel-photo-mixed {min-width:0;grid-column:1 / -1;display:grid;grid-template-columns:minmax(0,var(--travel-portrait-column,1fr)) minmax(0,1fr);gap:inherit;align-items:start;}
+.travel-photo-mixed[data-portrait-side=right] {grid-template-columns:minmax(0,1fr) minmax(0,var(--travel-portrait-column,1fr));}
+.travel-photo-mixed>.travel-photo[data-photo-layout=portrait] {grid-column:1;grid-row:1 / span 2;align-self:start;}
+.travel-photo-mixed>.travel-photo[data-photo-layout=landscape-top] {grid-column:2;grid-row:1;}
+.travel-photo-mixed>.travel-photo[data-photo-layout=landscape-bottom] {grid-column:2;grid-row:2;}
+.travel-photo-mixed[data-portrait-side=right]>.travel-photo[data-photo-layout=portrait] {grid-column:2;}
+.travel-photo-mixed[data-portrait-side=right]>.travel-photo[data-photo-layout^=landscape] {grid-column:1;}
 /* 照片按相册顺序固定交替倾斜，胶带只装饰预览，不影响点击或大图。 */
 .travel-photo {--travel-photo-tilt:-.45deg;min-width:0;padding:0;background:transparent;border:0;color:var(--ink);text-align:left;display:block;}
 .travel-photo[data-photo-tilt=right] {--travel-photo-tilt:.45deg;}

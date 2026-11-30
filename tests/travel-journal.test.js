@@ -226,6 +226,42 @@ test('手绘样式共用主题令牌，保留小地名可读性，胶带只作�
   assert.match(css, /@media print[^]*\.travel-photo-open \{transform:none;\}/);
 });
 
+test('城市相册的普通照片在桌面与手机端保持两列，照片保留原始比例', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../themes/shiro/source/css/travel-journal.css'), 'utf8');
+  const gridRules = [...css.matchAll(/(?:^|\n)\s*\.travel-photo-grid\s*\{([^}]*)\}/g)].map(match => match[1]);
+  assert.ok(gridRules.length > 0);
+  assert.match(gridRules[0], /display:grid;/);
+  assert.match(gridRules[0], /grid-template-columns:repeat\(2,minmax\(0,1fr\)\);/);
+  for (const rule of gridRules.slice(1)) {
+    // 响应式规则只调整间距，不覆盖基础双列布局。
+    assert.doesNotMatch(rule, /(?:display|grid-template-columns|grid-template|grid):/);
+  }
+  const imageRule = css.match(/(?:^|\n)\.travel-photo img\s*\{([^}]*)\}/);
+  assert.ok(imageRule);
+  assert.match(imageRule[1], /width:100%;height:auto;/);
+  assert.match(imageRule[1], /object-fit:contain;/);
+});
+
+test('一竖两横照片组占满一行，竖图跨两行且横图上下分列，手机沿用混排', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../themes/shiro/source/css/travel-journal.css'), 'utf8');
+  const rule = selector => {
+    const start = css.indexOf(`\n${selector} {`);
+    assert.notEqual(start, -1, selector);
+    return css.slice(start + 1, css.indexOf('}', start));
+  };
+  const group = rule('.travel-photo-mixed');
+  assert.match(group, /grid-column:1 \/ -1;display:grid;/);
+  assert.match(group, /grid-template-columns:minmax\(0,var\(--travel-portrait-column,1fr\)\) minmax\(0,1fr\);/);
+  assert.match(group, /gap:inherit;align-items:start;/);
+  assert.match(rule('.travel-photo-mixed>.travel-photo[data-photo-layout=portrait]'), /grid-column:1;grid-row:1 \/ span 2;align-self:start;/);
+  assert.match(rule('.travel-photo-mixed>.travel-photo[data-photo-layout=landscape-top]'), /grid-column:2;grid-row:1;/);
+  assert.match(rule('.travel-photo-mixed>.travel-photo[data-photo-layout=landscape-bottom]'), /grid-column:2;grid-row:2;/);
+  assert.match(rule('.travel-photo-mixed[data-portrait-side=right]'), /grid-template-columns:minmax\(0,1fr\) minmax\(0,var\(--travel-portrait-column,1fr\)\);/);
+  assert.match(rule('.travel-photo-mixed[data-portrait-side=right]>.travel-photo[data-photo-layout=portrait]'), /grid-column:2;/);
+  assert.match(rule('.travel-photo-mixed[data-portrait-side=right]>.travel-photo[data-photo-layout^=landscape]'), /grid-column:1;/);
+  assert.doesNotMatch(css.slice(css.indexOf('@media(max-width:760px)')), /\.travel-photo-mixed/);
+});
+
 async function sketchMapFixture(code) {
   const previous = Object.fromEntries(['window', 'document', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame'].map(key => [key, global[key]]));
   const cities = [

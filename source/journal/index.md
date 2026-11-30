@@ -380,3 +380,71 @@ travel_journal: true
 ![灵山大佛，体感不是特别震撼](../images/travel/wuxi-ls1.jpg)
 
 ![巨型梵宫，经费在燃烧](../images/travel/wuxi-ls2.jpg)
+
+# 青岛
+
+## 崂山玉清宫
+
+![老子](../images/travel/qingdao-laoshan1.jpg)
+
+![金瞳](../images/travel/qingdao-laoshan3.jpg)
+
+![红墙](../images/travel/qingdao-laoshan2.jpg)
+
+## 小麦岛
+
+![小麦岛遥望](../images/travel/qingdao-xmd1.jpg)
+
+![小麦岛遥望](../images/travel/qingdao-xmd2.jpg)
+
+![小麦岛遥望](../images/travel/qingdao-xmd3.jpg)
+
+![小麦岛遥望](../images/travel/qingdao-xmd4.jpg)
+
+![](../images/travel/qingdao-xmd5.jpg)
+
+## 第二海水浴场
+
+![](../images/travel/qingdao-second1.jpg)
+
+![](../images/travel/qingdao-second2.jpg)
+
+![](../images/travel/qingdao-second3.jpg)
+
+![](../images/travel/qingdao-second4.jpg)
+
+![](../images/travel/qingdao-second5.jpg)
+
+![](../images/travel/qingdao-second6.jpg)
+
+![](../images/travel/qingdao-second7.jpg)
+
+![](../images/travel/qingdao-second8.jpg)
+
+![](../images/travel/qingdao-second9.jpg)
+
+![](../images/travel/qingdao-second10.jpg)
+
+![](../images/travel/qingdao-second11.jpg)
+
+![](../images/travel/qingdao-second12.jpg)
+
+![](../images/travel/qingdao-second13.jpg)
+
+![](../images/travel/qingdao-second14.jpg)
+
+## 信号山
+
+![白墙红瓦](../images/travel/qingdao-xhs1.jpg)
+
+![信号山夕阳](../images/travel/qingdao-xhs2.jpg)
+
+## 海军博物馆
+
+![](../images/travel/qingdao-hjbwg1.jpg)
+
+![](../images/travel/qingdao-hjbwg2.jpg)
+
+![](../images/travel/qingdao-hjbwg3.jpg)
+
+![](../images/travel/qingdao-hjbwg4.jpg)
