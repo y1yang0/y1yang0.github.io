@@ -10,6 +10,10 @@ menu:
  - name: About
    url: /about
 
+site:
+  # 历史 Shiro 印章字，独立于白／暖／黑阅读主题。
+  seal_text: '𓄃'
+
 # Analytics
 analytics:
   clarity:

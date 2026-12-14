@@ -1,17 +1,5 @@
 {% extends "_layout.njk" %}
-{% from "_partial/components/banner-line-art.njk" import lake_line with context %}
 {% block content %}
-{% if page.current == 1 %}
-<section class="journal-hero" aria-labelledby="hero-title">
-    <div class="hero-copy">
-        <h1 id="hero-title" lang="zh">楊 易</h1>
-        <p class="hero-motto" lang="zh">{{ theme.journal.motto }}</p>
-    </div>
-    <figure class="hero-landscape" aria-hidden="true">
-        {{ lake_line() }}
-    </figure>
-</section>
-{% endif %}
 <section id="writing" class="writing-section" aria-label="Blog posts">
     {% if page.current > 1 %}<h1 class="visually-hidden">Blog posts — page {{ page.current }}</h1>{% endif %}
     <div class="post-list">

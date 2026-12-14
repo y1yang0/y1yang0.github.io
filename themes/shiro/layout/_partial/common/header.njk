@@ -1,4 +1,12 @@
+{% import "_macro/ui.njk" as ui %}
 <header class="site-header">
+    <div class="site-brand">
+        <h1 class="site-title"><a href="{{ url_for('/') }}">{{ config.title | default('白夜書簡', true) }}</a></h1>
+        <button id="themeToggle" class="theme-toggle" type="button" aria-label="当前主题：暖；点击切换为黑" title="当前主题：暖；点击切换为黑">
+            {{ ui.seal(theme.site.seal_text | default('𓄃', true)) }}
+        </button>
+    </div>
+    {% if config.subtitle %}<p class="site-subtitle">{{ config.subtitle }}</p>{% endif %}
     <div class="site-shell header-inner">
         <nav class="site-nav" aria-label="Main navigation">
             {% for item in theme.menu %}
@@ -6,23 +14,6 @@
             {% endfor %}
             {% if theme.site.rss.enabled %}<a href="{{ url_for(theme.site.rss.path) }}">RSS</a>{% endif %}
         </nav>
-        <div class="theme-picker" id="themePicker">
-            <button id="themeToggle" class="theme-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="themeMenu" aria-label="切换主题 · 暖" title="切换主题 · 暖">
-                <svg class="theme-icon" viewBox="0 0 20 20" aria-hidden="true">
-                    <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.3" />
-                    <path d="M10 3a7 7 0 0 0 0 14Z" fill="currentColor" />
-                </svg>
-            </button>
-            <div class="theme-menu" id="themeMenu" role="menu" aria-label="阅读主题" hidden>
-                {% for value, label in { white: '白', warm: '暖', dark: '黑' } %}
-                <button class="theme-option" type="button" role="menuitemradio" aria-checked="{{ 'true' if value == 'warm' else 'false' }}" data-theme-choice="{{ value }}" tabindex="-1">
-                    <span class="theme-swatch theme-swatch-{{ value }}" aria-hidden="true"></span>
-                    <span lang="zh-CN">{{ label }}</span>
-                    <span class="theme-check" aria-hidden="true">✓</span>
-                </button>
-                {% endfor %}
-            </div>
-        </div>
     </div>
     {% if is_post() %}<div class="reading-progress" aria-hidden="true"><div id="readingProgress"></div></div>{% endif %}
 </header>

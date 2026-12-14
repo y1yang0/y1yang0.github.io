@@ -194,7 +194,7 @@ test('中日地图双轮廓和淡排线不改变地理路径、照片权重或�
   }
 });
 
-test('手绘样式共用主题令牌，保留小地名可读性，胶带只作用于相册预览', () => {
+test('旅行模块适配 Shiro 纸张风格，保留小地名可读性与地图数据权重', () => {
   const css = fs.readFileSync(path.join(__dirname, '../themes/shiro/source/css/travel-journal.css'), 'utf8');
   const rule = selector => {
     const start = css.indexOf(`\n${selector} {`);
@@ -203,7 +203,7 @@ test('手绘样式共用主题令牌，保留小地名可读性，胶带只作�
   };
   assert.match(rule('.travel-map-province-border'), /stroke-dasharray:3 4/);
   assert.match(rule('.travel-map-outline'), /stroke:var\(--pen\)/);
-  assert.match(rule('.travel-map-outline--echo'), /opacity:\.26/);
+  assert.match(rule('.travel-map-outline--echo'), /display:none/);
   assert.match(rule('.travel-map-hatch'), /fill:url\(#travelMapHatching\)/);
   assert.match(rule('.travel-map-city.is-recorded'), /var\(--travel-photo-weight,22%\)/);
   assert.match(rule('.travel-province-shadow'), /fill:var\(--pen-soft\).*pointer-events:none/);
@@ -216,14 +216,14 @@ test('手绘样式共用主题令牌，保留小地名可读性，胶带只作�
   assert.match(rule('.travel-map-marker'), /fill:var\(--pen\)/);
   assert.match(rule('.travel-map-selection-ring'), /fill:none;stroke:var\(--accent\)/);
   assert.match(rule('.travel-map-heart'), /fill:var\(--accent\)/);
-  const countryWave = rule('.travel-country-tabs a[aria-current=page]>span::after');
-  assert.match(countryWave, /mask:var\(--squiggle\)/);
-  assert.doesNotMatch(countryWave, /text-decoration:underline/);
-  assert.match(rule('.travel-photo-open::before,.travel-photo-open::after'), /opacity:\.7.*pointer-events:none/);
+  const countryLine = rule('.travel-country-tabs a[aria-current=page]>span::after');
+  assert.match(countryLine, /height:1px;background:var\(--accent\)/);
+  assert.match(countryLine, /pointer-events:none/);
+  assert.doesNotMatch(css, /\.travel-photo-open::(?:before|after)|travel-photo-tilt|transform:rotate/);
   assert.match(rule('.travel-photo figcaption'), /font:13px\/1\.7 var\(--hand\)/);
-  assert.match(rule('.travel-photo-open'), /transform:rotate\(var\(--travel-photo-tilt\)\)/);
+  assert.match(rule('.travel-photo img'), /border-radius:4px[^]*border:1px solid var\(--line\)/);
+  assert.match(rule('.travel-map-tools button'), /border:1px solid var\(--line\)/);
   assert.match(rule('.travel-photo-viewer img'), /border-radius:3px/);
-  assert.match(css, /@media print[^]*\.travel-photo-open \{transform:none;\}/);
 });
 
 test('城市相册的普通照片在桌面与手机端保持两列，照片保留原始比例', () => {

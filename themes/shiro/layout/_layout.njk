@@ -4,11 +4,16 @@
 {% include "_partial/common/head.njk" %}
 <body class="journal-site{% if is_home() %} home-page{% endif %}">
     <a class="skip-link" href="#main">Skip to content</a>
+    <div class="shiro-frame">
+    <div class="shiro-paper{% if page.travel_journal %} shiro-paper--travel{% elif is_post() and (theme.article.show_toc or 'class="sidenote"' in page.content) %} shiro-paper--reading{% endif %}">
     {% include "_partial/common/header.njk" %}
     <main id="main" class="site-shell" tabindex="-1">
         {% block content %}{% endblock %}
     </main>
     {% include "_partial/common/footer.njk" %}
+    </div>
+    {% if theme.journal.motto %}<p class="shiro-note" lang="zh-CN">{{ theme.journal.motto }}</p>{% endif %}
+    </div>
     {% if has_gallery_images %}
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lightgallery/2.8.3/lightgallery.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lightgallery/2.8.3/plugins/zoom/lg-zoom.min.js" defer></script>

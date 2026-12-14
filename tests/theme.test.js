@@ -6,8 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const nunjucks = require('nunjucks');
+const Hexo = require('hexo');
+const { JSDOM } = require('jsdom');
 
 const rootDir = path.resolve(__dirname, '../themes/shiro');
+const templates = new nunjucks.Environment(new nunjucks.FileSystemLoader(path.join(rootDir, 'layout')));
 const head = fs.readFileSync(path.join(rootDir, 'layout/_partial/common/head.njk'), 'utf8');
 const header = fs.readFileSync(path.join(rootDir, 'layout/_partial/common/header.njk'), 'utf8');
 const layout = fs.readFileSync(path.join(rootDir, 'layout/_layout.njk'), 'utf8');
@@ -29,7 +32,6 @@ function loadTheme(saved = {}, blocked = false) {
   const root = { dataset: { theme: 'warm' }, classList: {
     toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); }
   } };
-  const options = ['white', 'warm', 'dark'].map(themeChoice => element({ themeChoice }));
   const toggle = element();
   const meta = element();
   const windowEvents = {};
@@ -38,33 +40,31 @@ function loadTheme(saved = {}, blocked = false) {
       documentElement: root,
       addEventListener() {},
       getElementById: id => id === 'themeToggle' ? toggle : null,
-      querySelectorAll: () => options,
       querySelector: () => meta
     },
     window: { addEventListener: (name, listener) => { windowEvents[name] = listener; } },
     localStorage: {
       getItem(key) { if (blocked) throw new Error('存储不可用'); return storage.get(key) ?? null; },
-      setItem(key, value) { storage.set(key, value); },
-      removeItem(key) { storage.delete(key); }
+      setItem(key, value) { if (blocked) throw new Error('存储不可用'); storage.set(key, value); },
+      removeItem(key) { if (blocked) throw new Error('存储不可用'); storage.delete(key); }
     },
-    getComputedStyle: () => ({ getPropertyValue: () => ({ white: '#ffffff', warm: '#f5f1e8', dark: '#1c201e' })[root.dataset.theme] })
+    getComputedStyle: () => ({ getPropertyValue: () => ({ white: '#ffffff', warm: '#fffdf7', dark: '#3a3632' })[root.dataset.theme] })
   });
   vm.runInContext(firstPaint, sandbox);
   const initial = root.dataset.theme;
   vm.runInContext(main, sandbox);
   vm.runInContext('initializeTheme()', sandbox);
-  return { root, initial, options, toggle, meta, windowEvents, storage, classes, sandbox };
+  return { root, initial, toggle, meta, windowEvents, storage, classes, sandbox };
 }
 
-test('首次访问和存储不可用时默认暖色，菜单与浏览器主题色保持一致', () => {
+test('首次访问和存储不可用时默认暖纸，红印提示下一次切换为黑', () => {
   for (const blocked of [false, true]) {
     const page = loadTheme({}, blocked);
     assert.equal(page.initial, 'warm');
     assert.equal(page.root.dataset.theme, 'warm');
     assert.equal(page.classes.has('dark'), false);
-    assert.equal(page.toggle.attributes['aria-label'], '切换主题 · 暖');
-    assert.equal(page.meta.attributes.content, '#f5f1e8');
-    assert.deepEqual(page.options.map(option => option.attributes['aria-checked']), ['false', 'true', 'false']);
+    assert.equal(page.toggle.attributes['aria-label'], '当前主题：暖；点击切换为黑');
+    assert.equal(page.meta.attributes.content, '#fffdf7');
     assert.equal(page.storage.size, 0);
   }
 });
@@ -76,59 +76,485 @@ test('已保存的三个主题优先于默认值，旧深色设置仍兼容', ()
     assert.equal(page.root.dataset.theme, theme);
     assert.equal(page.classes.has('dark'), theme === 'dark');
     assert.equal(page.storage.get('shiro-theme'), theme);
-    assert.equal(page.options.find(option => option.dataset.themeChoice === theme).attributes['aria-checked'], 'true');
+    assert.equal(page.toggle.attributes['aria-label'], {
+      white: '当前主题：白；点击切换为暖',
+      warm: '当前主题：暖；点击切换为黑',
+      dark: '当前主题：黑；点击切换为白'
+    }[theme]);
   }
   assert.equal(loadTheme({ 'shiro-dark-mode': '1' }).initial, 'dark');
+  assert.equal(loadTheme({ 'shiro-dark-mode': '0' }).initial, 'warm');
   assert.equal(loadTheme({ 'shiro-theme': 'invalid' }).initial, 'warm');
 });
 
-test('脚本回退和跨页清除设置恢复暖色，手动选择仍能保存', () => {
+test('脚本回退和跨页清除设置恢复暖纸，其他页面切换后从当前主题继续循环', () => {
   const page = loadTheme({ 'shiro-theme': 'white' });
   page.root.dataset.theme = 'invalid';
   vm.runInContext('initializeTheme()', page.sandbox);
   assert.equal(page.root.dataset.theme, 'warm');
-  page.options[2].events.click();
+  page.toggle.events.click();
   assert.equal(page.root.dataset.theme, 'dark');
   assert.equal(page.storage.get('shiro-theme'), 'dark');
   page.windowEvents.storage({ key: 'shiro-theme', newValue: null });
   assert.equal(page.root.dataset.theme, 'warm');
   page.windowEvents.storage({ key: 'shiro-theme', newValue: 'white' });
   assert.equal(page.root.dataset.theme, 'white');
+  page.toggle.events.click();
+  assert.equal(page.root.dataset.theme, 'warm');
+  page.windowEvents.storage({ key: 'shiro-theme', newValue: 'dark' });
+  assert.equal(page.root.dataset.theme, 'dark');
+  page.windowEvents.storage({ key: 'unrelated', newValue: 'white' });
+  assert.equal(page.root.dataset.theme, 'dark');
+  page.windowEvents.storage({ key: 'shiro-theme', newValue: 'invalid' });
+  assert.equal(page.root.dataset.theme, 'warm');
   page.windowEvents.storage({ key: null, newValue: null });
   assert.equal(page.root.dataset.theme, 'warm');
 });
 
-test('静态页面与菜单也默认暖色，无 JavaScript 时不会回到白色', () => {
-  assert.match(layout, /<html[^>]*data-theme="warm"/);
-  assert.match(head, /<meta name="theme-color" content="#f5f1e8"/);
-  const rendered = nunjucks.renderString(header, {
-    theme: { menu: [], site: { rss: { enabled: false } } }, is_post: () => false
-  });
-  assert.match(rendered, /aria-label="切换主题 · 暖"/);
-  assert.match(rendered, /aria-checked="true" data-theme-choice="warm"/);
-  assert.match(rendered, /aria-checked="false" data-theme-choice="white"/);
+test('红印按黑、白、暖循环，保存选择并清理旧设置；存储被禁时仍可连续切换', () => {
+  const next = { dark: 'white', white: 'warm', warm: 'dark' };
+  const colors = { white: '#ffffff', warm: '#fffdf7', dark: '#3a3632' };
+  const names = { dark: '黑', white: '白', warm: '暖' };
+  for (const blocked of [false, true]) {
+    for (const start of ['dark', 'white', 'warm']) {
+      const page = loadTheme({ 'shiro-theme': start, 'shiro-dark-mode': '1' }, blocked);
+      page.root.dataset.theme = start;
+      vm.runInContext('initializeTheme()', page.sandbox);
+      let current = start;
+      for (let i = 0; i < 6; i++) {
+        current = next[current];
+        page.toggle.events.click();
+        assert.equal(page.root.dataset.theme, current);
+        assert.equal(page.classes.has('dark'), current === 'dark');
+        assert.equal(page.meta.attributes.content, colors[current]);
+        const label = `当前主题：${names[current]}；点击切换为${names[next[current]]}`;
+        assert.equal(page.toggle.attributes['aria-label'], label);
+        assert.equal(page.toggle.attributes.title, label);
+        if (!blocked) {
+          assert.equal(page.storage.get('shiro-theme'), current);
+          assert.equal(page.storage.has('shiro-dark-mode'), false);
+          assert.equal(loadTheme(Object.fromEntries(page.storage)).initial, current);
+        }
+      }
+    }
+  }
 });
 
-test('手写字体在没有系统楷体的手机上回退到本地托管的文楷切片', () => {
-  const journal = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
-  const handFont = fs.readFileSync(path.join(rootDir, 'source/css/hand-font.css'), 'utf8');
-  const stack = journal.match(/--hand:([^;]+);/)[1].split(',').map(name => name.trim().replace(/'/g, ''));
-  assert.ok(stack.indexOf('BiauKai') < stack.indexOf('Journal Hand'));
-  assert.ok(stack.indexOf('Journal Hand') < stack.indexOf('Journal Serif'));
-  assert.ok(head.indexOf("journal_asset('css/hand-font.css')") < head.indexOf("journal_asset('css/journal.css')"));
-  const faces = [...handFont.matchAll(/@font-face\{([^}]+)\}/g)].map(match => match[1]);
-  assert.equal(faces.length, 97);
-  const ranges = [];
-  for (const face of faces) {
-    assert.match(face, /font-family:'Journal Hand'/);
-    assert.match(face, /font-display:swap/);
-    const file = face.match(/url\('\.\.\/fonts\/(wenkai\/[\w-]+\.woff2)'\)/)[1];
-    assert.ok(fs.existsSync(path.join(rootDir, 'source/fonts', file)), file);
-    ranges.push(...face.match(/unicode-range:(.+)$/)[1].split(','));
-  }
-  const covers = char => ranges.some(range => {
-    const [start, end = start] = range.slice(2).split('-').map(hex => parseInt(hex, 16));
-    return char.codePointAt(0) >= start && char.codePointAt(0) <= end;
+test('静态页面默认暖纸，红印不再具有菜单结构或弹出菜单语义', () => {
+  assert.match(layout, /<html[^>]*data-theme="warm"/);
+  assert.match(head, /<meta name="theme-color" content="#fffdf7"/);
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  assert.match(css, /html\[data-theme=warm\] \{[^}]*--paper:#fffdf7/);
+  assert.doesNotMatch(css, /\.theme-(?:picker|menu|option|swatch|check)/);
+  assert.doesNotMatch(main, /themeMenu|themePicker|themeOptions|openThemeMenu|closeThemeMenu/);
+  const rendered = templates.renderString(header, {
+    config: { title: '楊易', subtitle: 'Yi Yang' }, url_for: value => value,
+    theme: { menu: [], site: { rss: { enabled: false } } }, is_post: () => false
   });
-  for (const char of '致广大尽精微归档旅行手账Aa1') assert.ok(covers(char), char);
+  assert.match(rendered, /class="site-title"[^]*楊易/);
+  assert.match(rendered, /class="site-subtitle">Yi Yang/);
+  assert.match(rendered, /<svg class="theme-seal"[^>]*data-seal-text="𓄃"/);
+  assert.match(rendered, /<path class="seal-symbol"[^>]* d="M/);
+  assert.doesNotMatch(rendered, /<text class="seal-text"/);
+  assert.match(rendered, /aria-label="当前主题：暖；点击切换为黑"/);
+  assert.doesNotMatch(rendered, /themeMenu|data-theme-choice|aria-haspopup|aria-expanded|aria-controls|menuitemradio/);
+});
+
+test('点击红印直接循环切换主题，历史 𓄃 图案和按钮焦点始终不变', () => {
+  const html = templates.renderString(header, {
+    config: { title: '楊易' }, url_for: value => value,
+    theme: { menu: [], site: { rss: { enabled: false } } }, is_post: () => false
+  });
+  const dom = new JSDOM(html, { url: 'https://example.test/', runScripts: 'outside-only' });
+  try {
+    dom.window.eval(main);
+    dom.window.eval('initializeTheme()');
+    const doc = dom.window.document;
+    const stamp = doc.querySelector('.theme-seal').outerHTML;
+    const toggle = doc.getElementById('themeToggle');
+    toggle.focus();
+    assert.equal(doc.documentElement.dataset.theme, 'warm');
+    for (const theme of ['dark', 'white', 'warm', 'dark', 'white', 'warm']) {
+      toggle.click();
+      assert.equal(doc.documentElement.dataset.theme, theme);
+      assert.equal(doc.getElementById('themeMenu'), null);
+      assert.equal(toggle.hasAttribute('aria-haspopup'), false);
+      assert.equal(toggle.hasAttribute('aria-expanded'), false);
+      assert.equal(doc.activeElement, toggle);
+      assert.equal(dom.window.localStorage.getItem('shiro-theme'), theme);
+      assert.equal(doc.querySelector('.theme-seal').outerHTML, stamp);
+    }
+  } finally { dom.window.close(); }
+});
+
+test('自定义印章仍可配置，缺省值和空配置均回到历史字样', () => {
+  for (const seal_text of [undefined, '', '楊']) {
+    const html = templates.renderString(header, {
+      config: { title: '楊易' }, url_for: value => value,
+      theme: { menu: [], site: { seal_text, rss: { enabled: false } } }, is_post: () => false
+    });
+    const dom = new JSDOM(html);
+    try {
+      const svg = dom.window.document.querySelector('.theme-seal');
+      assert.equal(svg.dataset.sealText, seal_text || '𓄃');
+      assert.equal(Boolean(svg.querySelector('.seal-symbol')), seal_text !== '楊');
+      if (seal_text === '楊') assert.equal(svg.querySelector('.seal-text').textContent, '楊');
+      assert.equal(svg.getAttribute('aria-hidden'), 'true');
+    } finally { dom.window.close(); }
+  }
+});
+
+test('Shiro 使用本地衬线与局部标题字体，不依赖外部字体服务', () => {
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  assert.match(css, /--serif:Georgia,'Journal Serif'/);
+  assert.match(css, /--hand:var\(--serif\)/);
+  assert.match(css, /body \{[^}]*font:16px\/1\.8 var\(--serif\)/);
+  assert.doesNotMatch(`${head}\n${css}`, /fonts\.googleapis|fonts\.gstatic/);
+  assert.match(head, /journal_asset\('css\/hand-font\.css'\)/);
+  assert.match(head, /fonts\/noto-serif-sc-400\.woff2/);
+  const hand = fs.readFileSync(path.join(rootDir, 'source/css/hand-font.css'), 'utf8');
+  for (const [, font] of `${css}\n${hand}`.matchAll(/src:url\('\.\.\/fonts\/([^']+)'\)/g)) {
+    assert.ok(fs.existsSync(path.join(rootDir, 'source/fonts', font)), font);
+  }
+});
+
+test('中英字体按用途分工，页面标题使用文楷，长文、代码和旅行操作文字不受影响', () => {
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  const sheet = require('cssom').parse(css);
+  const fontFor = selector => {
+    let font = '';
+    for (const rule of sheet.cssRules) {
+      if (!rule.selectorText?.split(',').includes(selector)) continue;
+      if (rule.style.font) font = rule.style.font;
+      if (rule.style['font-family']) font = rule.style['font-family'];
+    }
+    return font;
+  };
+  assert.match(css, /--latin:'Palatino Linotype','Book Antiqua',Palatino,Georgia;/);
+  assert.match(css, /--heading:var\(--latin\),'Journal Hand'/);
+  for (const selector of ['.entry-content h2', '.article-header h1', '.section-intro h1',
+    '.section-intro h2', '.archive-entry h3', '.river-card h3', '.post-navigation strong']) {
+    assert.equal(fontFor(selector), 'var(--heading)', selector);
+  }
+  assert.match(fontFor('.site-title'), /var\(--display\)/);
+  assert.match(fontFor('.shiro-note'), /var\(--display\)/);
+  for (const selector of ['.site-subtitle', '.site-nav']) assert.match(fontFor(selector), /var\(--editorial\)/);
+  for (const selector of ['body', '.prose-shiro', '.entry-excerpt', '.toc']) assert.match(fontFor(selector), /var\(--serif\)/);
+  assert.equal(fontFor('.prose-shiro code'), 'var(--mono)');
+  const travel = fs.readFileSync(path.join(rootDir, 'source/css/travel-journal.css'), 'utf8');
+  assert.match(travel, /\.travel-journal \{[^}]*font:14px\/1\.8 var\(--sans\)/);
+  assert.match(css, /--hand:var\(--serif\)/);
+});
+
+test('纸张、印章、首页与直线归档使用 Shiro 视觉，阅读和旅行加载入口仍保留', () => {
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  const index = fs.readFileSync(path.join(rootDir, 'layout/index.njk'), 'utf8');
+  assert.match(css, /--accent:#b0171a/);
+  assert.match(css, /--paper:#3a3632/);
+  assert.match(css, /\.shiro-paper \{[^}]*max-width:1024px[^}]*border-radius:16px[^}]*box-shadow:var\(--paper-shadow\)/);
+  assert.match(css, /\.site-header \{position:relative/);
+  assert.match(css, /\.reading-progress \{position:fixed[^}]*top:0/);
+  assert.match(css, /\.river-year::before \{[^}]*width:1px/);
+  assert.doesNotMatch(css, /feTurbulence|rotate\(|--link-wave/);
+  assert.match(layout, /class="shiro-frame"/);
+  assert.match(layout, /shiro-paper--travel/);
+  assert.match(layout, /shiro-paper--reading/);
+  assert.match(layout, /js\/main\.js/);
+  assert.match(layout, /js\/travel-journal\.js/);
+  assert.match(layout, /has_gallery_images/);
+  assert.match(head, /journal_module_preloads\(\)/);
+  assert.doesNotMatch(index, /journal-hero|banner-line-art/);
+  assert.match(index, /post-card\.njk/);
+  const card = fs.readFileSync(path.join(rootDir, 'layout/_partial/components/post-card.njk'), 'utf8');
+  assert.doesNotMatch(card, /entry-open|Read more/i);
+  assert.doesNotMatch(css, /\.entry-open/);
+});
+
+test('首页文章悬停不再位移，标题仍保留链接反馈且正文未改为全手写', () => {
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  const sheet = require('cssom').parse(css);
+  const entry = sheet.cssRules.find(rule => rule.selectorText === '.post-entry').style;
+  assert.equal(entry.transform, undefined);
+  assert.equal(entry.transition, undefined);
+  assert.doesNotMatch(css, /\.post-entry:hover\s*\{/);
+  assert.match(css, /\.entry-content h2 a:hover[^{}]*\{[^}]*text-decoration:underline/);
+  assert.match(css, /--serif:Georgia,'Journal Serif'/);
+  assert.match(css, /--heading:var\(--latin\),'Journal Hand'/);
+});
+
+test('全站纸张统一收窄为 1024px，响应式、正文列宽与打印规则保持独立', () => {
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  const sheet = require('cssom').parse(css);
+  const paper = sheet.cssRules.find(rule => rule.selectorText === '.shiro-paper').style;
+  assert.equal(paper.width, '100%');
+  assert.equal(paper['max-width'], '1024px');
+  assert.equal(paper.margin, 'auto');
+  assert.doesNotMatch(css, /\.shiro-paper--(?:reading|travel)\s*\{/);
+  for (const media of sheet.cssRules.filter(rule => rule.media)) {
+    for (const rule of media.cssRules) {
+      if (!rule.selectorText?.includes('.shiro-paper') || !rule.style['max-width']) continue;
+      assert.equal(media.media.mediaText, 'print');
+      assert.equal(rule.style['max-width'], 'none');
+    }
+  }
+  assert.equal(sheet.cssRules.find(rule => rule.selectorText === '.prose-shiro').style['max-width'], '720px');
+  assert.equal(sheet.cssRules.find(rule => rule.selectorText === '.standalone-page').style['max-width'], '720px');
+});
+
+test('首页日期、字数和分类按顺序共用一行，以点分隔且没有多余分隔符', () => {
+  const variants = [
+    { categories: [], words: 0 },
+    { categories: [{ name: 'Compiler', path: 'categories/Compiler/' }], words: 1234 },
+    { categories: [
+      { name: 'Compiler', path: 'categories/Compiler/' },
+      { name: 'Golang', path: 'categories/Golang/' },
+      { name: '很长的分类名称 & 编译器优化', path: 'categories/long-topic/' }
+    ], words: 5678 }
+  ];
+  for (const { categories, words } of variants) {
+    const html = templates.render('_partial/components/post-card.njk', {
+      post: { title: '文章标题', path: '2024/12/30/example/', date: '2024-12-30',
+        content: '正文', categories: { length: categories.length, toArray: () => categories } },
+      theme: { excerpt: { fallback: { enabled: true, length: 120 } } },
+      url_for: value => `/${value}`,
+      date: (value, format) => {
+        assert.equal(value, '2024-12-30');
+        assert.ok(['YYYY-MM-DD', 'MMM DD, YYYY'].includes(format));
+        return format === 'YYYY-MM-DD' ? value : 'Dec 30, 2024';
+      },
+      wordcount: content => { assert.equal(content, '正文'); return words; },
+      journal_excerpt: () => '文章摘要'
+    });
+    const dom = new JSDOM(html);
+    try {
+      const entry = dom.window.document.querySelector('.post-entry');
+      const meta = entry.querySelector('.entry-bottom');
+      const expected = ['Dec 30, 2024', `${words} words`, ...categories.map(cat => cat.name)];
+      assert.deepEqual([...meta.children].map(child => child.textContent.trim()),
+        expected.flatMap((value, index) => index ? ['·', value] : [value]));
+      assert.equal(entry.querySelectorAll('.entry-date').length, 1);
+      assert.equal(meta.firstElementChild.tagName, 'TIME');
+      assert.equal(meta.firstElementChild.getAttribute('datetime'), '2024-12-30');
+      const separators = [...meta.querySelectorAll('.entry-separator')];
+      assert.equal(separators.length, 1 + categories.length);
+      assert.ok(separators.every(separator => separator.getAttribute('aria-hidden') === 'true'));
+      assert.deepEqual([...meta.querySelectorAll('.entry-topic')].map(link => link.getAttribute('href')),
+        categories.map(cat => `/${cat.path}`));
+      assert.deepEqual([...entry.querySelector('.entry-content').children].map(child => child.className || child.tagName),
+        ['H2', 'entry-bottom', 'entry-excerpt']);
+      assert.equal(entry.querySelector('h2>a').getAttribute('href'), '/2024/12/30/example/');
+      assert.equal(entry.querySelector('.entry-open'), null);
+    } finally { dom.window.close(); }
+  }
+});
+
+test('首页元信息居中且始终不换行，窄屏长分类可横向滚动', () => {
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  const sheet = require('cssom').parse(css);
+  const styleFor = (selector, rules = sheet.cssRules) => rules.find(rule => rule.selectorText === selector)?.style;
+  const meta = styleFor('.entry-bottom');
+  assert.equal(styleFor('.post-entry')['align-items'], 'center');
+  for (const [property, value] of Object.entries({ display: 'flex', 'align-items': 'baseline',
+    'flex-wrap': 'nowrap', 'white-space': 'nowrap', 'max-width': '100%', 'min-width': '0',
+    'overflow-x': 'auto', order: '1', gap: '8px' })) {
+    assert.equal(meta[property], value, property);
+  }
+  assert.ok(!meta['justify-content'] || meta['justify-content'] === 'flex-start');
+  assert.equal(styleFor('.entry-bottom>*').flex, '0 0 auto');
+  assert.equal(styleFor('.entry-date').order, undefined);
+  assert.equal(styleFor('.entry-excerpt').order, '2');
+  assert.doesNotMatch(css, /\.entry-date time|\.entry-year/);
+  const mobile = sheet.cssRules.find(rule => rule.media?.mediaText === '(max-width:720px)');
+  assert.equal(styleFor('.entry-bottom', mobile.cssRules)['font-size'], '11px');
+  assert.equal(styleFor('.entry-bottom', mobile.cssRules).gap, '6px');
+});
+
+test('AI era 与 Novel 共用纯文字徽章，没有图标，其他里程碑保留原文', () => {
+  for (const [label, kind] of [['AI era', 'ai'], ['Novel', 'novel'], ['ai era', 'ai'], ['NOVEL', 'novel'],
+    ['COVID pandemic', null], ['自定义纪念日', null]]) {
+    const html = templates.renderString('{% from "_macro/archive.njk" import render_milestone %}{{ render_milestone(label) }}', { label });
+    const dom = new JSDOM(html);
+    try {
+      const badge = dom.window.document.querySelector('.milestone-badge');
+      if (!kind) {
+        assert.equal(badge, null);
+        assert.equal(dom.window.document.body.textContent.trim(), label);
+        continue;
+      }
+      assert.equal(badge.className, 'milestone-badge');
+      assert.equal(badge.textContent, label);
+      assert.equal(badge.children.length, 0);
+      assert.equal(badge.querySelector('svg,img,a,button'), null);
+    } finally { dom.window.close(); }
+  }
+});
+
+test('时间线起始标记与配置里程碑共用徽章，传统列表的 AI 标记仍保留', () => {
+  for (const eraStart of [true, false]) {
+    const html = templates.renderString('{% import "_macro/archive.njk" as archive with context %}{{ archive.render_river(posts, "Archives", "", false) }}', {
+      posts: [], theme: { archive: { milestones: { 2026: 'AI era', 2025: 'Novel', 2020: 'COVID pandemic' } } },
+      journal_timeline: () => ({ total: 3, matched: 3, first: 2020, last: 2026,
+        stretches: [2026, 2025, 2020].map(year => ({ type: 'year', year, era: year === 2026,
+          eraStart: year === 2026 && eraStart, entries: [] })) })
+    });
+    const dom = new JSDOM(html);
+    try {
+      const doc = dom.window.document;
+      assert.equal(doc.querySelectorAll('.milestone-badge').length, 2);
+      assert.ok(doc.querySelector('#y2026.is-era .milestone-badge'));
+      assert.ok(doc.querySelector('#y2025 .milestone-badge'));
+      assert.equal(doc.querySelector('#y2020 small').textContent.trim(), 'COVID pandemic');
+      assert.equal(doc.querySelector('#y2020 .milestone-badge'), null);
+      assert.equal(doc.querySelector('#y2026').getAttribute('aria-labelledby'), 'river-2026');
+    } finally { dom.window.close(); }
+  }
+  const list = templates.renderString('{% import "_macro/archive.njk" as archive with context %}{{ archive.render_list(posts) }}', {
+    posts: { toArray: () => [{ date: '2026-02-27', title: '文章', path: 'example/' }] },
+    date: (value, format) => format === 'YYYY' ? '2026' : value,
+    is_archive: () => true, url_for: value => `/${value}`
+  });
+  const dom = new JSDOM(list);
+  try {
+    assert.ok(dom.window.document.querySelector('.archive-era-note .milestone-badge'));
+    assert.equal(dom.window.document.querySelector('.archive-entry h3>a').getAttribute('href'), '/example/');
+  } finally { dom.window.close(); }
+});
+
+test('徽章统一红色文字、细边框与浅底色，没有图案和渐变阴影，保留移动端和打印适配', () => {
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  const sheet = require('cssom').parse(css);
+  const styleFor = (selector, rules = sheet.cssRules) => rules.find(rule => rule.selectorText === selector)?.style;
+  const badge = styleFor('.milestone-badge');
+  assert.equal(badge.display, 'inline-block');
+  assert.equal(badge['border-radius'], '999px');
+  assert.match(badge.border, /^1px solid color-mix.*var\(--accent\)/);
+  assert.equal(badge.background, 'color-mix(in srgb,var(--accent) 8%,var(--paper))');
+  assert.equal(badge.color, 'var(--accent)');
+  assert.equal(badge['box-shadow'], undefined);
+  assert.equal(badge['white-space'], 'nowrap');
+  assert.equal(badge.cursor, undefined);
+  assert.doesNotMatch(css, /milestone-badge--|milestone-badge__|\.milestone-badge svg|--badge-ink/);
+  assert.equal(styleFor('.archive-era-note').left, '0');
+  const mobile = sheet.cssRules.find(rule => rule.media?.mediaText === '(max-width:720px)');
+  assert.equal(styleFor('.archive-era-note', mobile.cssRules).position, 'static');
+  assert.equal(styleFor('.milestone-badge', mobile.cssRules).padding, '5px 8px');
+  const print = sheet.cssRules.find(rule => rule.media?.mediaText === 'print');
+  assert.equal(styleFor('.milestone-badge', print.cssRules).background, 'none');
+  assert.equal(styleFor('.milestone-badge', print.cssRules)['border-color'], 'currentColor');
+});
+
+test('全站与旅行样式能完整解析，主题配色令牌和组件依赖保持完整', () => {
+  const { parse } = require('cssom');
+  const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
+  const travel = fs.readFileSync(path.join(rootDir, 'source/css/travel-journal.css'), 'utf8');
+  for (const sheet of [css, travel]) {
+    assert.ok(parse(sheet).cssRules.length > 100);
+  }
+  const variables = new Set([...css.matchAll(/(--[\w-]+):/g)].map(match => match[1]));
+  for (const [, name] of `${css}\n${travel}`.matchAll(/var\((--[\w-]+)/g)) {
+    if (name.startsWith('--travel-') || ['--tools-left', '--table-min-width', '--archive-row-height'].includes(name)) continue;
+    assert.ok(variables.has(name), `未定义的主题令牌：${name}`);
+  }
+});
+
+test('Hexo 实际渲染：首页、归档、文章、About 和两国 Journal 均保留功能并使用纸张外壳', async t => {
+  const hexo = new Hexo(path.resolve(rootDir, '../..'), { silent: true });
+  t.after(() => {
+    // 只验证内存中的渲染结果，不让测试缓存使后续构建跳过尚未写出的静态资源。
+    hexo.database.save = async () => {};
+    return hexo.exit();
+  });
+  await hexo.init();
+  await hexo.load();
+  const paperRules = require('cssom').parse(fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8'))
+    .cssRules.filter(rule => rule.selectorText?.includes('.shiro-paper') && rule.style['max-width']);
+  const routes = ['index.html', ...hexo.route.list().filter(route => /^page\/\d+\/index\.html$/.test(route)),
+    'archives/index.html', 'categories/index.html', 'categories/Compiler/index.html', 'about/index.html',
+    '2024/12/30/anatomy-go-race-crash/index.html', 'journal/index.html', 'journal/japan/index.html'];
+  for (const route of routes) {
+    const stream = hexo.route.get(route);
+    assert.ok(stream, route);
+    let html = '';
+    for await (const chunk of stream) html += chunk;
+    const dom = new JSDOM(html);
+    const doc = dom.window.document;
+    try {
+      assert.equal(doc.documentElement.dataset.theme, 'warm', route);
+      assert.ok(doc.querySelector('.shiro-paper>#main'), route);
+      const paper = doc.querySelector('.shiro-paper');
+      const matchingWidths = paperRules.filter(rule => paper.matches(rule.selectorText));
+      assert.ok(matchingWidths.length, route);
+      assert.ok(matchingWidths.every(rule => rule.style['max-width'] === '1024px'), route);
+      assert.ok(doc.querySelector('.site-title a'), route);
+      assert.equal(doc.querySelectorAll('#themeToggle').length, 1, route);
+      assert.equal(doc.querySelector('#themeMenu'), null, route);
+      assert.equal(doc.querySelector('#themeToggle').hasAttribute('aria-haspopup'), false, route);
+      assert.equal(doc.querySelector('meta[name="theme-color"]').content, '#fffdf7', route);
+      assert.equal(doc.querySelector('#themeToggle .theme-seal').dataset.sealText, '𓄃', route);
+      assert.ok(doc.querySelector('#themeToggle .seal-symbol'), route);
+      assert.ok(doc.querySelector('link[href^="/css/hand-font.css?v="]'), route);
+      assert.ok(doc.querySelector('.site-nav a[href="/journal/"]'), route);
+      assert.ok(doc.querySelector('script[src^="/js/main.js?v="]'), route);
+      assert.equal(doc.querySelector('.journal-hero'), null, route);
+      if (route === 'archives/index.html' || route === 'categories/Compiler/index.html') {
+        assert.ok(doc.querySelector('#y2026 .milestone-badge'), route);
+        assert.ok(doc.querySelector('#y2025 .milestone-badge'), route);
+        assert.equal(doc.querySelectorAll('.milestone-badge').length, 2, route);
+        for (const badge of doc.querySelectorAll('.milestone-badge')) {
+          assert.equal(badge.className, 'milestone-badge', route);
+          assert.equal(badge.children.length, 0, route);
+          assert.ok(badge.textContent.trim(), route);
+        }
+      }
+      if (route.startsWith('journal/')) {
+        assert.ok(doc.querySelector('.shiro-paper--travel'), route);
+        assert.ok(doc.querySelector('#travelMap'), route);
+        assert.ok(doc.querySelector('#travelJournalData'), route);
+        assert.ok(doc.querySelector('#travelPhotoViewer'), route);
+        assert.ok(doc.querySelector('script[type="module"][src^="/js/travel-journal.js?v="]'), route);
+        assert.ok(doc.querySelector('link[rel="modulepreload"]'), route);
+      } else if (route.startsWith('2024/')) {
+        assert.ok(doc.querySelector('.post-page .prose-shiro'), route);
+        assert.ok(doc.querySelector('#tocFab'), route);
+        assert.ok(doc.querySelector('#tocPanel'), route);
+        assert.ok(doc.querySelector('#readingProgress'), route);
+        assert.ok(doc.querySelector('.highlight'), route);
+      } else if (route.startsWith('archives/')) {
+        assert.ok(doc.querySelector('[data-river]'), route);
+        assert.ok(doc.querySelector('.river-filter a[data-topic]'), route);
+        assert.match(doc.querySelector('.time-river').textContent, /COVID pandemic/);
+        assert.equal(doc.querySelectorAll('.river-card').length, hexo.locals.get('posts').length);
+      } else if (route === 'index.html' || /^page\/\d+\/index\.html$/.test(route)) {
+        const entries = [...doc.querySelectorAll('.post-entry')];
+        assert.ok(entries.length, route);
+        assert.equal(doc.querySelector('.post-entry .entry-open'), null, route);
+        for (const entry of entries) {
+          const title = entry.querySelector('h2>a[href]');
+          assert.ok(title?.textContent.trim(), route);
+          const articleRoute = title.getAttribute('href').replace(/^\//, '').replace(/\/$/, '/index.html');
+          assert.ok(hexo.route.get(articleRoute), articleRoute);
+          const meta = entry.querySelector('.entry-bottom');
+          assert.ok(meta, articleRoute);
+          const fields = [...meta.children];
+          assert.equal(fields[0].tagName, 'TIME', articleRoute);
+          assert.equal(fields[0].className, 'entry-date', articleRoute);
+          assert.match(fields[0].getAttribute('datetime'), /^\d{4}-\d{2}-\d{2}$/, articleRoute);
+          assert.match(fields[0].textContent, /^[A-Za-z]{3} \d{2}, \d{4}$/, articleRoute);
+          assert.equal(fields[2].className, 'entry-meta-item', articleRoute);
+          assert.match(fields[2].textContent, /^\d+(?:\.\d+)?[kKmM]? words$/, articleRoute);
+          assert.equal(entry.querySelectorAll('.entry-date').length, 1, articleRoute);
+          assert.equal(fields.length, 3 + meta.querySelectorAll('.entry-topic').length * 2, articleRoute);
+          for (let index = 1; index < fields.length; index += 2) {
+            assert.equal(fields[index].className, 'entry-separator', articleRoute);
+            assert.equal(fields[index].textContent, '·', articleRoute);
+            assert.equal(fields[index].getAttribute('aria-hidden'), 'true', articleRoute);
+          }
+          for (const category of meta.querySelectorAll('.entry-topic')) {
+            const categoryRoute = category.getAttribute('href').replace(/^\//, '').replace(/\/$/, '/index.html');
+            assert.ok(hexo.route.get(categoryRoute), categoryRoute);
+          }
+        }
+      }
+    } finally { dom.window.close(); }
+  }
 });

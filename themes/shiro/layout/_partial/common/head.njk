@@ -1,7 +1,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f5f1e8" />
+    <meta name="theme-color" content="#fffdf7" />
     <script>
         (() => {
             let theme = 'warm';
@@ -62,10 +62,9 @@
     <link rel="icon" href="{{ url_for(theme.site.favicon) }}" />
     {% endif %}
 
-    <!-- Local type and journal styling keep first render independent of font CDNs. -->
-    {% if is_home() %}
+    <!-- 字体本地托管；文楷仅供标题与题记使用，按字形加载切片。 -->
     <link rel="preload" href="{{ url_for('fonts/hero-yuji-syuku.woff2') }}" as="font" type="font/woff2" crossorigin>
-    {% endif %}
+    <link rel="preload" href="{{ url_for('fonts/noto-serif-sc-400.woff2') }}" as="font" type="font/woff2" crossorigin>
     {% if has_gallery_images %}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/lightgallery/2.8.3/css/lightgallery.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/lightgallery/2.8.3/css/lg-zoom.min.css">

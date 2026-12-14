@@ -2,6 +2,13 @@
 <article class="archive-entry"><time datetime="{{ date(post.date, 'YYYY-MM-DD') }}">{{ date(post.date, date_format) }}</time><h3><a href="{{ url_for(post.path) }}">{{ post.title }}</a></h3><a class="archive-open" href="{{ url_for(post.path) }}" aria-label="Read {{ post.title }}"><span aria-hidden="true">→</span></a></article>
 {% endmacro %}
 
+{% macro render_milestone(label) %}
+{% set kind = label | lower %}
+{% if kind == 'ai era' or kind == 'novel' %}
+<span class="milestone-badge">{{ label }}</span>
+{% else %}{{ label }}{% endif %}
+{% endmacro %}
+
 {% macro render_list(posts) %}
 <div class="archive-list">
 {% set currentYear = "" %}
@@ -10,7 +17,7 @@
     {% if currentYear != postYear %}
         {% if currentYear != "" %}</div></section>{% endif %}
         {% set currentYear = postYear %}
-        <section class="archive-year"><h2><span class="archive-year-label">{{ currentYear }}{% if currentYear == "2026" and is_archive() %}<sup class="archive-era-note" title="The AI era begins in 2026">AI era</sup>{% endif %}</span></h2><div>
+        <section class="archive-year"><h2><span class="archive-year-label">{{ currentYear }}{% if currentYear == "2026" and is_archive() %}<sup class="archive-era-note" title="The AI era begins in 2026">{{ render_milestone('AI era') }}</sup>{% endif %}</span></h2><div>
     {% endif %}
     {{ render_entry(post) }}
 {% endfor %}
@@ -29,7 +36,7 @@
 {% for stretch in timeline.stretches %}
 {% if stretch.type == 'year' %}
 <section class="river-year{% if stretch.era %} is-era{% endif %}" id="y{{ stretch.year }}" aria-labelledby="river-{{ stretch.year }}">
-<h2 class="river-year-label" id="river-{{ stretch.year }}"><span>{{ stretch.year }}</span>{% if stretch.eraStart %}<small>AI era</small>{% elif theme.archive.milestones and theme.archive.milestones[stretch.year] %}<small>{{ theme.archive.milestones[stretch.year] }}</small>{% endif %}</h2>
+<h2 class="river-year-label" id="river-{{ stretch.year }}"><span>{{ stretch.year }}</span>{% if stretch.eraStart %}<small>{{ render_milestone('AI era') }}</small>{% elif theme.archive.milestones and theme.archive.milestones[stretch.year] %}<small>{{ render_milestone(theme.archive.milestones[stretch.year]) }}</small>{% endif %}</h2>
 <ol class="river-entries">{% for entry in stretch.entries %}<li class="river-entry is-{{ entry.side }}{% if not entry.match %} is-muted{% endif %}" data-topics="|{{ entry.topics | join('|') }}|"><i class="river-dot" aria-hidden="true"></i><div class="river-card"><time datetime="{{ date(entry.post.date, 'YYYY-MM-DD') }}">{{ date(entry.post.date, 'MM.DD') }}</time><h3><a href="{{ url_for(entry.post.path) }}">{{ entry.post.title }}</a></h3>{% if entry.names.length %}<p class="river-topics">{{ entry.names | join(' · ') }}</p>{% endif %}</div></li>{% endfor %}</ol>
 </section>
 {% else %}

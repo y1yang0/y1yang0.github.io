@@ -8,75 +8,30 @@ document.addEventListener('DOMContentLoaded', () => {
 function initializeTheme() {
     const root = document.documentElement;
     const themeToggle = document.getElementById('themeToggle');
-    const themePicker = document.getElementById('themePicker');
-    const themeMenu = document.getElementById('themeMenu');
-    const themeOptions = Array.from(document.querySelectorAll('[data-theme-choice]'));
+    const themeOrder = ['dark', 'white', 'warm'];
     const themeNames = { white: '白', warm: '暖', dark: '黑' };
     const validTheme = value => Object.hasOwn(themeNames, value);
+    const currentTheme = () => validTheme(root.dataset.theme) ? root.dataset.theme : 'warm';
+    const nextTheme = () => themeOrder[(themeOrder.indexOf(currentTheme()) + 1) % themeOrder.length];
     function applyTheme(value) {
         const theme = validTheme(value) ? value : 'warm';
         root.dataset.theme = theme;
         root.classList.toggle('dark', theme === 'dark');
         if (themeToggle) {
-            const label = `切换主题 · ${themeNames[theme]}`;
+            const label = `当前主题：${themeNames[theme]}；点击切换为${themeNames[nextTheme()]}`;
             themeToggle.setAttribute('aria-label', label);
             themeToggle.setAttribute('title', label);
         }
-        themeOptions.forEach(option => option.setAttribute('aria-checked', String(option.dataset.themeChoice === theme)));
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--paper').trim());
     }
-    function closeThemeMenu(restoreFocus = false) {
-        if (!themeMenu || themeMenu.hidden) return;
-        themeMenu.hidden = true;
-        themeToggle?.setAttribute('aria-expanded', 'false');
-        if (restoreFocus) themeToggle?.focus({ preventScroll: true });
-    }
-    function openThemeMenu(index = themeOptions.findIndex(option => option.dataset.themeChoice === root.dataset.theme)) {
-        if (!themeMenu) return;
-        themeMenu.hidden = false;
-        themeToggle?.setAttribute('aria-expanded', 'true');
-        themeOptions[Math.max(0, index)]?.focus({ preventScroll: true });
-    }
     applyTheme(root.dataset.theme);
-    themeToggle?.addEventListener('click', () => themeMenu?.hidden ? openThemeMenu() : closeThemeMenu());
-    themeToggle?.addEventListener('keydown', event => {
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-        event.preventDefault();
-        openThemeMenu(event.key === 'ArrowDown' ? 0 : themeOptions.length - 1);
-    });
-    themeOptions.forEach(option => option.addEventListener('click', () => {
-        const theme = option.dataset.themeChoice;
+    themeToggle?.addEventListener('click', () => {
+        const theme = nextTheme();
         applyTheme(theme);
         try {
             localStorage.setItem('shiro-theme', theme);
             localStorage.removeItem('shiro-dark-mode');
         } catch (_) {}
-        closeThemeMenu(true);
-    }));
-    themeMenu?.addEventListener('keydown', event => {
-        const index = themeOptions.indexOf(document.activeElement);
-        let next;
-        if (event.key === 'ArrowDown') next = (index + 1) % themeOptions.length;
-        if (event.key === 'ArrowUp') next = (index + themeOptions.length - 1) % themeOptions.length;
-        if (event.key === 'Home') next = 0;
-        if (event.key === 'End') next = themeOptions.length - 1;
-        if (next !== undefined) {
-            event.preventDefault();
-            themeOptions[next]?.focus({ preventScroll: true });
-        }
-    });
-    themePicker?.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !themeMenu?.hidden) {
-            event.preventDefault();
-            event.stopPropagation();
-            closeThemeMenu(true);
-        }
-    });
-    themePicker?.addEventListener('focusout', event => {
-        if (!themePicker.contains(event.relatedTarget)) closeThemeMenu();
-    });
-    document.addEventListener('click', event => {
-        if (!themePicker?.contains(event.target)) closeThemeMenu();
     });
     window.addEventListener('storage', event => {
         if (event.key === 'shiro-theme' || event.key === null) applyTheme(event.newValue);
@@ -320,7 +275,6 @@ function initializeArticleTools() {
     document.getElementById('toTopBtn')?.addEventListener('click', () => window.scrollTo({top: 0, behavior: reducedMotion ? 'instant' : 'smooth'}));
 
     const progress = document.getElementById('readingProgress');
-    const header = document.querySelector('.site-header');
     const article = document.querySelector('.post-page .prose-shiro');
     const headings = article ? [...article.querySelectorAll('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]')] : [];
     const headingIndex = new Map(headings.map((heading, index) => [heading.id, index]));
@@ -346,7 +300,8 @@ function initializeArticleTools() {
     let previousHeading = '';
     let previousIndexHeight = -1;
     function updateReading() {
-        const readingTop = (header?.getBoundingClientRect().bottom || 0) + 24;
+        // Shiro 页头随页面滚动，阅读基线固定在视口顶部，不能跟随离屏页头。
+        const readingTop = 24;
         const articleBounds = article?.getBoundingClientRect();
         let indexResized = false;
         if (tocIndex?.offsetWidth && articleBounds) {
