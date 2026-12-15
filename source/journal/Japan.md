@@ -49,10 +49,6 @@ permalink: journal/japan/index.html
 
 ![奈良公园的鹿](../images/travel/japan/nailiang-deer3.jpg)
 
-![奈良公园的鹿](../images/travel/japan/nailiang-deer4.jpg)
-
-![奈良公园的鹿](../images/travel/japan/nailiang-deer5.jpg)
-
 ![奈良公园的鹿](../images/travel/japan/nailiang-deer6.jpg)
 
 ![奈良公园的鹿](../images/travel/japan/nailiang-deer7.jpg)
@@ -60,6 +56,9 @@ permalink: journal/japan/index.html
 ![若草山俯瞰奈良](../images/travel/japan/nailiang-global.jpg)
 
 ![若草山俯瞰奈良](../images/travel/japan/nailiang-global2.jpg)
+
+![若草山俯瞰奈良](../images/travel/japan/nailiang-global3.jpg)
+
 
 # 兵库
 

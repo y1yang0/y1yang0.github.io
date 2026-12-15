@@ -73,6 +73,10 @@ travel_journal: true
 
 ![吃个饭都这么多花样](../images/travel/hangzhou-gongyan.jpg)
 
+## 交响乐
+
+![卡农和加勒比海盗等](../images/travel/hangzhou-orchestration.jpg)
+
 # 湖州
 
 ## 浙江自然博物馆安吉馆
@@ -180,10 +184,6 @@ travel_journal: true
 ## 上海迪士尼乐园
 
 ![迪士尼公主花木兰](../images/travel/shanghai-disney1.jpg)
-
-## 上海世博会展览馆
-
-![](../images/travel/shanghai-sbg1.jpg)
 
 # 黄山
 
@@ -327,8 +327,6 @@ travel_journal: true
 
 ![红山森林动物园](../images/travel/nanjing-hsdwy2.jpg)
 
-![红山森林动物园](../images/travel/nanjing-hsdwy3.jpg)
-
 ![红山森林动物园](../images/travel/nanjing-hsdwy4.jpg)
 
 ![红山森林动物园](../images/travel/nanjing-hsdwy5.jpg)
@@ -403,6 +401,12 @@ travel_journal: true
 
 ![](../images/travel/qingdao-xmd5.jpg)
 
+![](../images/travel/qingdao-xmd6.jpg)
+
+![](../images/travel/qingdao-xmd7.jpg)
+
+![](../images/travel/qingdao-xmd8.jpg)
+
 ## 第二海水浴场
 
 ![](../images/travel/qingdao-second1.jpg)
@@ -433,11 +437,21 @@ travel_journal: true
 
 ![](../images/travel/qingdao-second14.jpg)
 
+![](../images/travel/qingdao-second15.jpg)
+
+![](../images/travel/qingdao-second16.jpg)
+
 ## 信号山
 
 ![白墙红瓦](../images/travel/qingdao-xhs1.jpg)
 
 ![信号山夕阳](../images/travel/qingdao-xhs2.jpg)
+
+![树影间的晚霞](../images/travel/qingdao-xhs3.jpg)
+
+## 红墙
+
+![你当像鸟飞往你的山](../images/travel/qingdao-hongqiang.jpg)
 
 ## 海军博物馆
 
