@@ -1,5 +1,6 @@
 ---
 layout: post
+typography: fiction
 title:  "Cuiwei Odyssey"
 date:   2025-9-6
 categories: [Misc]

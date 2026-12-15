@@ -1,6 +1,6 @@
 # Yi Yang's notebook
 
-A Hexo blog using a customized Shiro theme: warm paper, forest-green ink, vermilion accents, serif headlines, and a locally rendered SVG postcard.
+A Hexo blog using a customized Shiro theme with an ink-wash landscape, paper textures, serif headlines and vermilion accents.
 
 ## Local preview
 
@@ -14,10 +14,12 @@ Run `npm test`, then build the static site with `npm run build`. Hexo writes the
 ## Project files
 
 - `_config.yml`: site identity, URLs, and Hexo settings.
-- `_config.shiro.yml`: navigation, homepage motto, and theme options.
-- `themes/shiro/layout/`: page templates and the inline SVG banner in `_partial/components/banner-line-art.njk`.
+- `_config.shiro.yml`: navigation, theme options and optional Journal covers. The default motto is in `themes/shiro/_config.yml`.
+- `themes/shiro/layout/`: page templates and shared components.
+- `themes/shiro/source/art/`: the landscape banner, About illustration and paper texture.
+- `themes/shiro/scripts/search.js`: builds a versioned post index. The browser loads it on the first search via the magnifier or Cmd/Ctrl + K.
 - `themes/shiro/source/css/journal.css`: colors, typography, layouts, and mobile/print styles.
-- `themes/shiro/source/css/travel-journal.css`: the travel map and albums.
+- `themes/shiro/source/css/travel-journal.css`: the photo index, travel map and albums. `photo-viewer.css` styles the full-screen viewer.
 - `themes/shiro/source/js/travel-journal.js`: Journal initialization; `js/travel/` contains the map, album loader, photo viewer, and navigation modules.
 - `tools/travel-countries.js`: country names, routes, map levels, terrain, and attribution.
 - `tools/travel-journal.js`: Markdown compilation, region grouping, and shared photo statistics.
@@ -25,7 +27,13 @@ Run `npm test`, then build the static site with `npm run build`. Hexo writes the
 - `source/_posts/`: Markdown articles.
 - `source/about/index.md`: personal background.
 
-The warm, dark, and white themes remember the reader's choice. Fonts are local or system fonts. Article pages support image zoom, code/article copying, contents, and reading progress. There is no separate CSS build step.
+The stamp and the theme button cycle through warm, dark and white reading modes and remember the reader's choice. Fonts are local or system fonts. Article pages support image zoom, code/article copying, contents, and reading progress. There is no separate CSS build step.
+
+Home filters apply to the current page and group nested topics of the same name. Returning from an article restores the selected topic. The list button switches between excerpts and compact mode, with the preference stored in the browser. Archives preserve full category paths, hide unrelated years, and support browser Back and Forward. The year picker follows the current filter.
+
+Edit the `profile` fields in `source/about/index.md` to update the About page. Additional Markdown below the front matter appears under the profile heading.
+
+Articles with headings have a desktop contents column and a compact sticky navigation bar on narrow screens. Use `typography: fiction` in a post's front matter for the more spacious Chinese fiction layout. In code examples, **Wrap** changes the display without changing the copied text. Article images and Journal share the local viewer, with white backing for transparent technical diagrams.
 
 ## Travel albums
 
@@ -41,7 +49,9 @@ Put photos in `source/images/travel/`, then edit `source/journal/index.md`. Jour
 
 Keep `layout: journal` and `travel_journal: true` in the page's front matter. First-level headings select cities; second-level headings group photos by place within that city. The theme reads the albums directly from Markdown; city boundaries are in `tools/data/china-map.json`. Hexo embeds the map SVG and place index in the page, so the map does not need a separate data request or an external map service. The previous dated URL redirects to `/journal/` and preserves city selections.
 
-The title's **China / Japan** country links open `/journal/` and `/journal/japan/`. Each country loads only its own map and album data; both maps use flat boundaries and photo-count fills without requesting a terrain texture. Location/photo links and browser Back/Forward continue to work independently on both routes. Journal has no search control; select a location directly on the map or from the recorded-album buttons.
+The title's **China / Japan** country links open `/journal/` and `/journal/japan/`. Each country loads only its own map and album data; both maps use flat boundaries and photo-count fills without requesting a terrain texture. Location/photo links and browser Back/Forward continue to work independently on both routes. The album index opens first. Search by city, prefecture, province, landmark or caption to jump to the matching entry. The map tab keeps its zoom when you return from an album. Use the city selector to switch albums and the place index to jump between entries.
+
+To choose an album cover, add an existing photo filename to `travel_covers` in `_config.shiro.yml`. Each album uses the first matching photo in Markdown order, falling back to the first photo in the album.
 
 For Japan, edit **`source/journal/Japan.md`** and put original photos in **`source/images/travel/japan/`**. Keep its `travel_country: japan` and `permalink: journal/japan/index.html` front matter. Use Chinese prefecture and place names; image basenames can use any pinyin convention. Existing city headings also work and are automatically grouped into their prefecture. Files are assigned to the heading, not guessed from their names:
 
@@ -63,7 +73,7 @@ City albums and the full-screen viewer both use the original image files directl
 
 Travel albums and their full-screen viewer show each photo's file size in small caption text. While a photo downloads, the caption also shows its actual byte progress; the percentage disappears once the image is ready. Local file sizes are included at build time, so they appear before loading starts. Album photos load lazily with at most two inline downloads at once and share requests with the full-screen viewer. When an external image does not expose a reliable total, its caption shows a loading label instead of an estimated percentage.
 
-During a build, Journal checks that every local photo exists and that each path's spelling and capitalization match the file exactly, including on Windows. A missing or mismatched path stops the build and identifies the Markdown source and link to fix. The build reads original image headers to provide layout dimensions, accounting for EXIF rotation, so each photograph has the right amount of space before it loads. No converted images or metadata cache files are generated.
+During a build, Journal checks that every local photo exists and that each path's spelling and capitalization match the file exactly, including on Windows. A missing or mismatched path stops the build and identifies the Markdown source and link to fix. The build reads original image headers to provide layout dimensions, accounting for EXIF rotation, so each photograph has the right amount of space before it loads. The build uses Sharp to generate WebP previews up to 960 pixels on the long side. Previews are cached under `.cache/travel-previews/` and served from `/journal/previews/`. The viewer loads the full resolution original on demand. The build leaves source photos unchanged.
 
 Country links are rendered from the registry in `tools/travel-countries.js`. A new country needs a registry entry, map data in `tools/data/<code>-map.json`, and a Journal Markdown page. Foreign countries use `mapLevel: 'province'` and no terrain by default convention; a custom country mark is optional because unknown marks use a generic compass. An explicitly unknown `travel_country` stops the build instead of silently loading China.
 

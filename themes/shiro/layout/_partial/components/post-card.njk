@@ -7,6 +7,6 @@
             <span class="entry-meta-item">{{ wordcount(post.content) }} words</span>
             {% if post.categories.length %}{% for cat in post.categories.toArray() %}<span class="entry-separator" aria-hidden="true">·</span><a class="entry-topic" href="{{ url_for(cat.path) }}">{{ cat.name }}</a>{% endfor %}{% endif %}
         </div>
-        {% if post.excerpt or theme.excerpt.fallback.enabled %}{% set preview = journal_excerpt(post, theme.excerpt.fallback.length) %}{% if preview %}<p class="entry-excerpt">{{ preview }}</p>{% endif %}{% endif %}
+        {% if post.excerpt or theme.excerpt.fallback.enabled %}{% set preview = journal_excerpt(post, theme.excerpt.fallback.length) %}{% if preview %}<p class="entry-excerpt"><a href="{{ url_for(post.path) }}" tabindex="-1">{{ preview }}</a></p>{% endif %}{% endif %}
     </div>
 </article>

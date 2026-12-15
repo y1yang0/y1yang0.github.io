@@ -1,0 +1,87 @@
+/* The stage, caption and navigation stay put while the original photo loads. */
+html:has(.travel-photo-viewer[open]) {overflow:hidden;overscroll-behavior:none;}
+.travel-photo-viewer {
+    --viewer-bar:clamp(54px,8dvh,76px);
+    --viewer-caption:clamp(78px,10dvh,102px);
+    --viewer-gutter:clamp(56px,6vw,96px);
+    --viewer-inset:clamp(12px,2vw,32px);
+    --viewer-muted:#c1c0b9;
+    --viewer-focus:#f8b099;
+    position:fixed;
+    inset:0;
+    margin:0;
+    border:0;
+    background:#171816;
+    color:#fcf9f0;
+    color-scheme:dark;
+    inline-size:100%;
+    block-size:100%;
+    block-size:100dvh;
+    max-inline-size:none;
+    max-block-size:none;
+    padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+    overflow:hidden;
+    overscroll-behavior:none;
+    grid-template-rows:var(--viewer-bar) minmax(0,1fr) var(--viewer-caption);
+    grid-template-columns:minmax(0,1fr);
+    font:14px/1.5 var(--sans);
+}
+.travel-photo-viewer::backdrop {background:#171816;}
+.travel-photo-viewer:not([open]) {display:none;}
+.travel-photo-viewer[open] {display:grid;}
+.travel-viewer-bar {
+    grid-area:1/1;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    align-items:center;
+    gap:8px;
+    padding:0 var(--viewer-inset) 0 calc(var(--viewer-inset) + 10px);
+}
+#travelViewerPlace {font:18px/1.4 var(--heading);letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#travelViewerCounter {font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.08em;color:var(--viewer-muted);}
+.travel-viewer-tools {display:flex;align-items:center;justify-content:flex-end;gap:6px;}
+.travel-photo-viewer button {display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;background:transparent;border:0;border-radius:50%;color:inherit;transition:background .15s ease,color .15s ease;}
+.travel-photo-viewer button:focus-visible {outline:2px solid var(--viewer-focus);outline-offset:-2px;}
+.travel-photo-viewer button:enabled:hover,.travel-photo-viewer button[aria-pressed=true] {color:var(--viewer-focus);background:rgb(255 255 255 / .09);}
+.travel-photo-viewer button:disabled {opacity:.36;cursor:default;}
+.travel-photo-viewer button svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round;pointer-events:none;}
+.travel-photo-viewer [aria-pressed=true] .travel-lens-plus {display:none;}
+.travel-photo-viewer figure {grid-area:2/1/4;min-height:0;margin:0;display:grid;grid-template-rows:minmax(0,1fr) var(--viewer-caption);grid-template-columns:minmax(0,1fr);}
+.travel-viewer-stage {position:relative;isolation:isolate;margin-inline:var(--viewer-gutter);display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;touch-action:none;user-select:none;}
+.travel-photo-viewer img {display:block;width:auto;height:auto;max-width:100%;max-height:100%;margin:0;object-fit:contain;-webkit-user-drag:none;}
+#travelViewerPreview {width:100%;height:100%;}
+#travelViewerImage {transform-origin:center;}
+/* Many article diagrams use black lettering on a transparent canvas. */
+.article-photo-viewer :is(#travelViewerImage,#travelPhotoMagnifier) {background:#fff;}
+.article-photo-viewer #travelViewerImage {cursor:zoom-in;}
+.travel-photo-viewer.is-photo-zoomed #travelViewerImage {cursor:grab;}
+.article-photo-viewer.is-photo-zoomed #travelViewerImage:active {cursor:grabbing;}
+.travel-photo-viewer.is-photo-magnifying #travelViewerImage {cursor:none;}
+.travel-photo-lens-layer {position:absolute;inset:0;pointer-events:none;}
+.travel-photo-lens {position:absolute;transform:translate(-50%,-50%);width:min(278px,36vw,50dvh);aspect-ratio:1;overflow:hidden;border:1px solid rgb(255 255 255 / .84);border-radius:50%;background:#171816;box-shadow:0 3px 18px rgb(0 0 0 / .36);}
+#travelPhotoMagnifier {display:block;width:100%;height:100%;}
+.travel-photo-lens-label {position:absolute;bottom:8px;left:50%;transform:translateX(-50%);padding:1px 6px;color:#fff;font:12px/1.4 var(--sans);background:rgb(0 0 0 / .62);border-radius:4px;}
+#travelViewerCaption {padding:8px 16px;align-self:center;max-height:100%;overflow-y:auto;overscroll-behavior:contain;text-align:center;font:16px/1.55 var(--serif);overflow-wrap:anywhere;}
+#travelViewerCaption .image-file-meta {display:flex;justify-content:center;gap:12px;margin:3px 0 0;color:var(--viewer-muted);font:12px/1.45 var(--sans);font-variant-numeric:tabular-nums;}
+.travel-photo-viewer nav {grid-area:2/1;align-self:center;display:flex;justify-content:space-between;padding-inline:max(0px,calc((var(--viewer-gutter) - 48px)/2));pointer-events:none;}
+.travel-photo-viewer nav button {width:48px;height:48px;pointer-events:auto;}
+.travel-photo-viewer nav svg {width:26px;height:26px;}
+.travel-photo-viewer nav button:disabled {visibility:hidden;}
+.travel-viewer-message {grid-area:2/1;z-index:1;align-self:center;justify-self:center;display:flex;align-items:center;gap:12px;max-width:calc(100% - 2 * var(--viewer-gutter));padding:0 14px;text-align:center;color:var(--viewer-muted);font:14px/1.6 var(--sans);}
+.travel-viewer-message:has(#travelViewerRetry:not([hidden])) {align-self:end;margin-bottom:12px;color:#fff;background:rgb(18 19 17 / .88);border-radius:6px;}
+.travel-photo-viewer:has(#travelViewerPreview:not([hidden])) .travel-viewer-message:has(#travelViewerRetry[hidden]) {clip-path:inset(50%);pointer-events:none;}
+#travelViewerRetry {border-radius:3px;padding:0 8px;color:var(--viewer-focus);white-space:nowrap;}
+@media(max-width:760px) {
+    .travel-photo-viewer {--viewer-gutter:0px;--viewer-caption:94px;--viewer-inset:8px;}
+    #travelViewerPlace {font-size:16px;}
+    #travelViewerCounter {font-size:13px;}
+    .travel-viewer-tools {gap:0;}
+    .travel-photo-viewer nav {grid-area:3/1;padding-inline:6px;}
+    #travelViewerCaption {margin-inline:56px;padding-inline:0;font-size:15px;}
+    .travel-viewer-message {max-width:calc(100% - 20px);font-size:13px;}
+}
+@media(max-height:500px) {
+    .travel-photo-viewer {--viewer-bar:44px;--viewer-caption:56px;}
+    #travelViewerCaption {font-size:14px;padding-block:5px;}
+    #travelViewerCaption .image-file-meta {margin-top:1px;}
+}

@@ -14,6 +14,28 @@ site:
   # 历史 Shiro 印章字，独立于白／暖／黑阅读主题。
   seal_text: '𓄃'
 
+# Optional album covers. Each filename belongs to a photo in that album.
+travel_covers:
+  - qingdao-xhs2.jpg
+  - hangzhou-xihu1.jpg
+  - nanjing-nss1.jpg
+  - shaoxing-ash2.jpg
+  - shanghai-waitan1.jpg
+  - ningbo-htyz2.jpg
+  - taizhou-sxj3.jpg
+  - taiyuan-jc1.jpg
+  - huangshan-mountain3.jpg
+  - aba-sgns3.jpg
+  - suzhou-zzy2.jpg
+  - huzhou-lzm1.jpg
+  - jinhua-xhs1.jpg
+  - xian-gulou.jpg
+  - guangzhou-xmy.jpg
+  - puer-fwq2.jpg
+  - dalibaizu-erhai2.jpg
+  - daban-downtown1.jpg
+  - nailiang-deer2.jpg
+
 # Analytics
 analytics:
   clarity:

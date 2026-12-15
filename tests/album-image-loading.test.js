@@ -52,7 +52,7 @@ async function fixture({ firstCount = 5, secondCount = 2, native = false, splitE
   const imageLoader = native ? undefined : {
     load(src, options) {
       const pending = deferred();
-      const alt = new URL(src).pathname.split('/').pop().replace('.jpg', '');
+      const alt = new URL(src).pathname.split('/').pop().replace(/\.(?:jpg|webp)$/, '');
       const request = { src, options, ...pending, releases: 0, image: document.querySelector(`img[alt="${alt}"]`) };
       requests.push(request);
       options.onProgress({ loaded: 0, total: 0, percent: null });
@@ -92,6 +92,47 @@ function imageEvent(photo, type = 'load') {
   Object.defineProperty(photo.image, 'naturalHeight', { configurable: true, value: type === 'load' ? photo.height || 480 : 0 });
   photo.image.dispatchEvent(new photo.image.ownerDocument.defaultView.Event(type));
 }
+
+test('相册只读预览，查看器仍保留原图、地点和文件大小', async () => {
+  const f = await fixture({ firstCount: 1, photoOverrides: [{ preview: '/previews/a1.webp', previewBytes: 100 }] });
+  try {
+    const [photo] = f.renderFirst();
+    assert.equal(f.requests[0].src, 'https://journal.test/previews/a1.webp');
+    assert.equal(f.requests[0].options.sizeBytes, 100);
+    f.requests[0].resolve({ src: 'blob:preview', sizeBytes: 100 });
+    await flush();
+    imageEvent(photo);
+    assert.equal(photo.metadata.hidden, true);
+    assert.equal(photo.sizeBytes, 1024);
+    assert.equal(photo.src, 'https://journal.test/images/a1.jpg');
+    assert.equal(photo.placeTitle, '甲 · 旅行');
+    assert.equal(f.requests.length, 1);
+  } finally { f.dispose(); }
+});
+
+test('预览加载失败时只回退原图一次', async () => {
+  const f = await fixture({ firstCount: 1, photoOverrides: [{ preview: '/previews/a1.webp' }] });
+  try {
+    const [photo] = f.renderFirst();
+    f.requests[0].reject(new Error('preview unavailable'));
+    await flush();
+    assert.equal(f.requests[1].src, photo.src);
+    f.requests[1].reject(new Error('original unavailable'));
+    await flush();
+    assert.equal(f.requests.length, 2);
+    assert.equal(photo.image.dataset.imageState, 'error');
+  } finally { f.dispose(); }
+});
+
+test('四张照片以横图开篇，余下三张混排且顺序不变', async () => {
+  const f = await fixture({ firstCount: 4, photoOverrides: [{}, {}, { width: 480, height: 640 }] });
+  try {
+    const photos = f.renderFirst();
+    assert.ok(f.root.querySelector('.travel-photo-grid > .is-single:first-child'));
+    assert.equal(f.root.querySelectorAll('.travel-photo-mixed img').length, 3);
+    assert.deepEqual([...f.root.querySelectorAll('.travel-photo img')], photos.map(photo => photo.image));
+  } finally { f.dispose(); }
+});
 
 test('every album image has caption size metadata, including an empty annotation, and byte progress clears after image load', async () => {
   const f = await fixture({ firstCount: 3 });

@@ -2,30 +2,86 @@
 {% set country = travel_country(page) %}
 {% set location_label = '地区' if country.mapLevel == 'province' else '城市' %}
 {% set album_cities = travel_album_cities(page) %}
-<div class="travel-journal" id="travelJournal" data-view="atlas" data-country="{{ country.code }}" data-country-name="{{ country.name }}" data-map-level="{{ country.mapLevel }}" lang="zh-CN">
-    <div class="travel-atlas-layout">
-        <section class="travel-atlas" aria-label="{{ location_label }}旅行地图">
-            <header class="travel-atlas-heading">
-                <div class="travel-atlas-actions"><button type="button" id="travelAllCities" aria-label="返回{{ country.name }}全部{{ location_label }}地图" hidden>← 返回地图</button></div>
-            </header>
-            <nav id="travelAlbumCities" class="travel-album-cities" aria-label="已记录的{{ location_label }}"{% if not album_cities %} hidden{% endif %}>{{ album_cities | safe }}</nav>
+{% set albums = travel_album_index(page, theme.travel_covers) %}
+{% set place_key = 'region' if country.mapLevel == 'province' else 'city' %}
+<div class="travel-journal" id="travelJournal" data-view="atlas" data-mode="photos" data-country="{{ country.code }}" data-country-name="{{ country.name }}" data-map-level="{{ country.mapLevel }}" lang="zh-CN">
+    <div class="travel-browser">
+        <div class="travel-toolbar">
+            <div class="travel-modes" role="group" aria-label="浏览方式">
+                <button type="button" data-mode="photos" aria-pressed="true" aria-controls="travelGallery">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    相册
+                </button>
+                <button type="button" data-mode="map" aria-pressed="false" aria-controls="travelAtlas">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg>
+                    足迹地图
+                </button>
+            </div>
+            <label class="travel-find">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <input id="travelSearch" type="search" autocomplete="off" aria-label="搜索{{ location_label }}或景点" placeholder="搜索{{ location_label }}或景点">
+            </label>
+        </div>
+        <section id="travelGallery" aria-label="{{ country.name }}旅行相册">
+            <div class="travel-covers">
+                {% for item in albums %}
+                <a class="travel-cover" href="#{{ place_key }}={{ item.id }}" data-album="{{ item.id }}">
+                    <span class="travel-cover-frame">{% if item.cover %}<img src="{{ item.cover | escape }}" alt="" loading="lazy" decoding="async">{% else %}{{ travel_scene() }}{% endif %}</span>
+                    <span class="travel-cover-label"><strong>{{ item.name }}</strong>{% if item.province %}<span>{{ item.province }}</span>{% endif %}<span class="travel-count">{{ item.photos }} 张</span></span>
+                    <span class="travel-match" hidden></span>
+                </a>
+                {% endfor %}
+            </div>
+            <p id="travelNoMatch" hidden>没找到相关相册。<button type="button">清除搜索</button></p>
+        </section>
+        <section id="travelAtlas" class="travel-atlas" aria-label="{{ location_label }}旅行地图">
             <div class="travel-map-stage">
                 <svg id="travelMap" xmlns="http://www.w3.org/2000/svg" viewBox="{{ travel_map_viewbox() }}" width="1000" height="760" role="group" tabindex="0" aria-labelledby="travelMapTitle" aria-describedby="travelKeyboardHint"><title id="travelMapTitle">{{ country.name }}{{ location_label }}旅行地图</title>{% if country.credit %}<desc>{{ country.credit }}</desc>{% endif %}<g id="travelMapCanvas" class="travel-map-canvas" aria-hidden="true">{{ travel_map_markup() | safe }}</g></svg>
                 <div id="travelMapStatus" class="travel-map-status" role="status" hidden><button type="button" id="travelRetry" hidden>重新初始化</button></div>
                 <div id="travelMapTooltip" class="travel-map-tooltip" hidden></div>
-                <div class="travel-map-tools" role="group" aria-label="地图缩放"><button type="button" data-travel-zoom="in" aria-label="放大地图" title="放大" disabled>＋</button><button type="button" data-travel-zoom="out" aria-label="缩小地图" title="缩小" disabled>−</button><button type="button" data-travel-zoom="reset" aria-label="恢复全国视图" title="全国视图" disabled>⌖</button></div>
+                <div class="travel-map-tools" role="group" aria-label="地图缩放">
+                    <button type="button" data-travel-zoom="in" aria-label="放大地图" title="放大" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>
+                    </button>
+                    <button type="button" data-travel-zoom="out" aria-label="缩小地图" title="缩小" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg>
+                    </button>
+                    <button type="button" data-travel-zoom="reset" aria-label="恢复全国视图" title="全国视图" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg>
+                    </button>
+                </div>
             </div>
-            <p id="travelKeyboardHint" class="visually-hidden">地图获得焦点后，可用方向键切换附近{{ location_label }}，按加号或减号缩放，按零恢复全国视图。</p>
+            <p id="travelKeyboardHint" class="visually-hidden">地图获得焦点后，可用方向键选择已记录的{{ location_label }}，回车打开相册，按加号或减号缩放，按零恢复全国视图。</p>
+            <nav id="travelAlbumCities" class="travel-album-cities" aria-label="已记录的{{ location_label }}"{% if not album_cities %} hidden{% endif %}>{{ album_cities | safe }}</nav>
         </section>
-        <aside class="travel-notebook" id="travelDetails" aria-labelledby="travelCityName" hidden>
-            <header class="travel-city-heading"><p class="travel-kicker" id="travelActiveProvince">{{ location_label }}相册</p><h2 id="travelCityName" tabindex="-1">{% if country.mapLevel == 'province' %}选一个地区{% else %}选一座城市{% endif %}</h2><p id="travelCityMeta">暂无记录</p></header>
+    </div>
+    <section class="travel-notebook" id="travelDetails" aria-labelledby="travelCityName" hidden>
+        <aside class="travel-rail">
+            <button type="button" id="travelAllCities">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg>
+                <span>全部相册</span>
+            </button>
+            <header class="travel-city-heading">
+                <div class="travel-city-picker">
+                    <h2 id="travelCityName" tabindex="-1"></h2>
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+                    <select id="travelCitySelect" aria-label="切换{{ location_label }}">
+                        {% for item in albums %}<option value="{{ item.id }}">{{ item.name }} · {{ item.photos }} 张</option>{% endfor %}
+                    </select>
+                </div>
+                <p><span id="travelActiveProvince"></span><span id="travelCityMeta"></span></p>
+            </header>
+            <nav id="travelStops" aria-label="相册目录"></nav>
+            <select id="travelStopSelect" aria-label="跳至景点"></select>
+        </aside>
+        <div class="travel-pages">
             <div id="travelEntries" class="travel-entries"></div>
             <div id="travelEmpty" class="travel-empty">{{ travel_scene() }}<p>暂无照片</p></div>
-        </aside>
-    </div>
+        </div>
+    </section>
     <p id="travelStatus" class="visually-hidden" role="status" aria-live="polite"></p>
     <script id="travelMapData" type="application/json">{{ travel_map_payload() | safe }}</script>
     <script id="travelJournalData" type="application/json">{{ travel_journal_payload(page) | safe }}</script>
-    <noscript><p class="travel-noscript">交互地图需要启用 JavaScript；旅行记录的数据保存在这篇手记中。</p></noscript>
-    <dialog id="travelPhotoViewer" class="travel-photo-viewer" aria-label="旅行照片预览"><header><span id="travelViewerCounter"></span><button type="button" data-close-photo aria-label="关闭照片">×</button></header><figure><div id="travelViewerStage" class="travel-viewer-stage"><img id="travelViewerImage" alt="" draggable="false"><div class="travel-photo-lens-layer" aria-hidden="true"><div id="travelPhotoLens" class="travel-photo-lens" hidden><canvas id="travelPhotoMagnifier" width="190" height="190"></canvas><span class="travel-photo-lens-crosshair"></span><span class="travel-photo-lens-label">3×</span></div></div></div><figcaption id="travelViewerCaption"></figcaption></figure><p id="travelViewerStatus" class="travel-viewer-status" role="status" aria-live="polite"></p><button type="button" id="travelViewerRetry" hidden>重新加载照片</button><nav aria-label="浏览照片"><button type="button" data-prev-photo aria-label="上一张照片">←</button><button type="button" id="travelViewerReset" hidden>恢复全图</button><button type="button" data-next-photo aria-label="下一张照片">→</button></nav><p class="travel-viewer-hint">左右滑动切图 · 双指缩放 · 双击放大</p></dialog>
+    <noscript><p class="travel-noscript">请启用 JavaScript 查看相册和交互地图。</p></noscript>
+    {% include "_partial/components/photo-viewer.njk" %}
 </div>

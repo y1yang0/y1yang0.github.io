@@ -1,13 +1,29 @@
 document.addEventListener('DOMContentLoaded', () => {
     initializeTheme();
+    initializePostFilters();
     initializeArchives();
     initializeRiver();
     initializeArticleTools();
+    // A short page that already fits does not need a return link.
+    const backLink = document.querySelector('.to-start');
+    if (backLink && typeof ResizeObserver !== 'undefined') {
+        const syncBack = () => { backLink.hidden = document.documentElement.scrollHeight <= window.innerHeight + 2; };
+        new ResizeObserver(syncBack).observe(document.body);
+        window.addEventListener('resize', syncBack, {passive:true});
+        syncBack();
+    }
+    // Journal uses the fragment to identify the open album.
+    backLink?.addEventListener('click', event => {
+        event.preventDefault();
+        document.querySelector('.site-nav a')?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0 });
+    });
 });
 
 function initializeTheme() {
     const root = document.documentElement;
     const themeToggle = document.getElementById('themeToggle');
+    const shortcut = document.getElementById('themeShortcut');
     const themeOrder = ['dark', 'white', 'warm'];
     const themeNames = { white: '白', warm: '暖', dark: '黑' };
     const validTheme = value => Object.hasOwn(themeNames, value);
@@ -22,20 +38,79 @@ function initializeTheme() {
             themeToggle.setAttribute('aria-label', label);
             themeToggle.setAttribute('title', label);
         }
+        if (shortcut) {
+            const label = `Switch to ${nextTheme()} theme`;
+            shortcut.setAttribute('aria-label', label);
+            shortcut.setAttribute('title', label);
+        }
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--paper').trim());
     }
     applyTheme(root.dataset.theme);
-    themeToggle?.addEventListener('click', () => {
+    function cycleTheme() {
         const theme = nextTheme();
         applyTheme(theme);
         try {
             localStorage.setItem('shiro-theme', theme);
             localStorage.removeItem('shiro-dark-mode');
         } catch (_) {}
-    });
+    }
+    themeToggle?.addEventListener('click', cycleTheme);
+    shortcut?.addEventListener('click', cycleTheme);
     window.addEventListener('storage', event => {
         if (event.key === 'shiro-theme' || event.key === null) applyTheme(event.newValue);
     });
+}
+
+function initializePostFilters() {
+    const group = document.querySelector('.post-topics');
+    if (!group) return;
+    const buttons = [...group.querySelectorAll('button')];
+    const entries = [...document.querySelectorAll('.post-entry')].map(entry => ({
+        entry, topics: [...entry.querySelectorAll('.entry-topic')].map(link => link.textContent)
+    }));
+    const summary = document.getElementById('filterSummary');
+    const compact = document.getElementById('compactPosts');
+    const section = group.closest('.writing-section');
+    if (compact && section) {
+        function setDensity(enabled) {
+            section.classList.toggle('is-compact', enabled);
+            compact.setAttribute('aria-pressed', String(enabled));
+            compact.title = enabled ? 'Show excerpts' : 'Show compact list';
+        }
+        let condensed = false;
+        try { condensed = localStorage.getItem('shiro-compact') === 'true'; } catch (_) {}
+        setDensity(condensed);
+        compact.addEventListener('click', () => {
+            const enabled = !section.classList.contains('is-compact');
+            setDensity(enabled);
+            try { localStorage.setItem('shiro-compact', String(enabled)); } catch (_) {}
+        });
+        compact.hidden = false;
+    }
+    if (buttons.length < 2) return;
+    function filter(topic) {
+        const selected = buttons.find(button => button.dataset.filter === topic) || buttons[0];
+        const active = selected.dataset.filter;
+        let count = 0;
+        for (const {entry, topics} of entries) {
+            entry.hidden = !!active && !topics.includes(active);
+            if (!entry.hidden) count++;
+        }
+        for (const button of buttons) button.setAttribute('aria-pressed', String(selected === button));
+        summary.textContent = `${count} ${count === 1 ? 'post' : 'posts'}${active ? ' in ' + active : ''}`;
+    }
+    for (const button of buttons) {
+        const topic = button.dataset.filter;
+        const count = entries.filter(({topics}) => !topic || topics.includes(topic)).length;
+        button.dataset.count = String(count);
+        button.setAttribute('aria-label', `${button.textContent}, ${count} ${count === 1 ? 'post' : 'posts'}`);
+        button.addEventListener('click', () => {
+            filter(topic);
+            history.replaceState({...history.state, homeTopic: topic}, '');
+        });
+    }
+    filter(history.state?.homeTopic);
+    group.hidden = false;
 }
 
 function initializeArchives() {
@@ -62,7 +137,7 @@ function initializeArchives() {
     });
 }
 
-// Topic links stay real pages; with scripts they re-ink the same river in place.
+// Keep the archive usable as static pages and preserve the chosen topic on Back/Forward.
 function initializeRiver() {
     const river = document.querySelector('[data-river]');
     if (!river) return;
@@ -70,6 +145,33 @@ function initializeRiver() {
     const marks = [...river.querySelectorAll('.river-entry')];
     const title = river.querySelector('[data-river-title]');
     const count = river.querySelector('[data-river-count]');
+    const suffix = document.title.match(/ · [^·]+$/)?.[0] || '';
+    const jump = river.querySelector('.year-jump');
+    const picker = jump?.querySelector('select');
+    const years = [...river.querySelectorAll('.river-year')];
+    function updateYears() {
+        const visible = years.filter(year => {
+            year.hidden = !year.querySelector('.river-entry:not(.is-muted)');
+            return !year.hidden;
+        });
+        if (!picker) return;
+        jump.hidden = visible.length < 2;
+        picker.replaceChildren(picker.options[0]);
+        for (const year of visible) {
+            const option = document.createElement('option');
+            option.textContent = year.id.slice(1);
+            option.value = year.id;
+            picker.append(option);
+        }
+    }
+    picker?.addEventListener('change', () => {
+        const target = document.getElementById(picker.value);
+        if (!target) return;
+        picker.selectedIndex = 0;
+        target.focus({preventScroll: true});
+        target.scrollIntoView({block: 'start'});
+    });
+    updateYears();
     function select(link) {
         const topic = link.dataset.topic;
         let matched = 0;
@@ -83,15 +185,26 @@ function initializeRiver() {
             if (other === link) other.setAttribute('aria-current', 'page');
             else other.removeAttribute('aria-current');
         });
+        river.toggleAttribute('data-filtered', !!topic);
+        updateYears();
         title.textContent = link.dataset.title;
-        count.textContent = topic ? `${matched} of ${river.dataset.total} notes` : river.dataset.summary;
+        document.title = link.dataset.title + (topic ? ' · Archives' : '') + suffix;
+        count.textContent = topic ? `${matched} of ${river.dataset.total} posts` : river.dataset.summary;
     }
+    const selected = links.find(link => link.getAttribute('aria-current') === 'page');
+    if (selected && selected.dataset.topic) select(selected);
     links.forEach(link => link.addEventListener('click', event => {
         if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         select(link);
-        history.replaceState(null, '', link.href);
+        if (location.href !== link.href) history.pushState(null, '', link.href);
     }));
+    window.addEventListener('popstate', () => {
+        const path = location.pathname.replace(/\/(?:index\.html)?$/, '');
+        const link = links.find(item => item.pathname.replace(/\/$/, '') === path)
+            || links.find(item => item.dataset.topic === '');
+        if (link) select(link);
+    });
 }
 
 const codeLanguages = {
@@ -117,24 +230,25 @@ function initializeArticleTools() {
     copyStatus.className = 'visually-hidden';
     copyStatus.setAttribute('role', 'status');
     document.body.append(copyStatus);
-    async function copyText(text, button, success = 'Copied') {
-        const icon = button.dataset.copyIcon;
-        const original = icon || button.textContent;
+    async function copyText(text, button) {
         clearTimeout(copyTimers.get(button));
+        button.classList.remove('copied','copy-error');
         const restore = () => {
-            button.textContent = original;
+            button.textContent = '';
+            button.classList.remove('copy-error');
             button.classList.remove('copied');
             copyStatus.textContent = '';
         };
         try {
             await navigator.clipboard.writeText(text);
-            button.textContent = icon ? '✓' : success;
+            button.textContent = '✓';
             button.classList.add('copied');
-            copyStatus.textContent = `${success} to clipboard`;
+            copyStatus.textContent = 'Copied to clipboard';
             copyTimers.set(button, setTimeout(restore, 1800));
             return true;
         } catch (_) {
-            button.textContent = icon ? '!' : 'Copy failed';
+            button.textContent = '!';
+            button.classList.add('copy-error');
             copyStatus.textContent = 'Copy failed. Select and copy the text manually.';
             copyTimers.set(button, setTimeout(restore, 2000));
             return false;
@@ -144,6 +258,13 @@ function initializeArticleTools() {
     const updateScrollRegion = scroll => {
         const {frame, label} = scrollRegions.get(scroll);
         const overflow = scroll.scrollWidth > scroll.clientWidth + 1;
+        if (scroll.classList.contains('table-scroll')) {
+            const table = scroll.firstElementChild;
+            const key = table.rows[0]?.cells[0];
+            table.classList.toggle('freeze-key', Boolean(overflow && key && key.colSpan === 1 && key.offsetWidth < scroll.clientWidth * .42));
+        }
+        const wrap = frame.querySelector('.code-wrap');
+        if (wrap) wrap.hidden = !overflow && !frame.classList.contains('is-wrapped');
         if (overflow) {
             scroll.tabIndex = 0;
             scroll.setAttribute('role', 'region');
@@ -167,6 +288,15 @@ function initializeArticleTools() {
         updateScrollRegion(scroll);
     };
     document.querySelectorAll('.prose-shiro .highlight').forEach(block => {
+        const language = [...block.classList].find(name => name !== 'highlight')?.toLowerCase();
+        const tools = document.createElement('div');
+        tools.className = 'code-tools';
+        const label = document.createElement('span');
+        label.className = 'code-lang';
+        label.textContent = !language || ['plaintext', 'plain', 'text', 'txt', 'none'].includes(language)
+            ? 'Plain text' : codeLanguages[language] || language;
+        tools.append(label);
+        block.prepend(tools);
         const table = block.querySelector('table');
         if (table) {
             const scroll = document.createElement('div');
@@ -175,25 +305,30 @@ function initializeArticleTools() {
             scroll.append(table);
             table.setAttribute('role', 'presentation');
             block.querySelector('.gutter')?.setAttribute('aria-hidden', 'true');
+            const wrap = document.createElement('button');
+            wrap.type = 'button';
+            wrap.className = 'code-wrap';
+            wrap.setAttribute('aria-label', 'Wrap long lines');
+            wrap.setAttribute('aria-pressed', 'false');
+            wrap.title = 'Wrap long lines';
+            wrap.textContent = 'Wrap';
+            wrap.addEventListener('click', () => {
+                const enabled = block.classList.toggle('is-wrapped');
+                wrap.setAttribute('aria-pressed', String(enabled));
+                wrap.title = enabled ? 'Restore original lines' : 'Wrap long lines';
+                scroll.scrollLeft = 0;
+                updateScrollRegion(scroll);
+            });
+            tools.append(wrap);
             watchScroll(scroll, block, 'Code example');
         }
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'copy-btn';
-        button.dataset.copyIcon = '⧉';
-        button.textContent = '⧉';
         button.setAttribute('aria-label', 'Copy code');
         button.title = 'Copy code';
         button.addEventListener('click', () => copyText(getCode(block.querySelector('.code pre') || block.querySelector('pre')), button));
-        block.append(button);
-        const language = [...block.classList].find(name => name !== 'highlight')?.toLowerCase();
-        if (language && !['plaintext', 'plain', 'text', 'txt', 'none'].includes(language)) {
-            const label = document.createElement('span');
-            label.className = 'code-lang';
-            label.textContent = codeLanguages[language] || language;
-            block.classList.add('has-lang');
-            block.prepend(label);
-        }
+        tools.append(button);
     });
 
     // Margin notes sit beside the text on wide pages and unfold under their mark elsewhere.
@@ -250,7 +385,7 @@ function initializeArticleTools() {
         const link = container?.querySelector('a.toc-active');
         if (!link || !container.getClientRects().length) return;
         const bounds = container.getBoundingClientRect();
-        const heading = container.querySelector('.eyebrow,.toc-dialog-heading');
+        const heading = container.querySelector('.index-heading,.toc-dialog-heading');
         const top = (heading?.getBoundingClientRect().bottom || bounds.top) + 10;
         const bottom = bounds.bottom - 12;
         const item = link.getBoundingClientRect();
@@ -272,7 +407,12 @@ function initializeArticleTools() {
         }
     });
     document.querySelectorAll('.toc a').forEach(link => link.addEventListener('click', () => { if (tocDialog?.open) closeToc(); }));
-    document.getElementById('toTopBtn')?.addEventListener('click', () => window.scrollTo({top: 0, behavior: reducedMotion ? 'instant' : 'smooth'}));
+    document.querySelectorAll('#toTopBtn,.index-top').forEach(button => {
+        button.addEventListener('click', () => {
+            document.getElementById('main')?.focus({preventScroll: true});
+            window.scrollTo({top: 0, behavior: reducedMotion ? 'instant' : 'smooth'});
+        });
+    });
 
     const progress = document.getElementById('readingProgress');
     const article = document.querySelector('.post-page .prose-shiro');
@@ -284,49 +424,36 @@ function initializeArticleTools() {
     }));
     const tocIndex = document.querySelector('.article-index');
     const readingTools = document.querySelector('.reading-tools');
-    function alignReadingTools() {
-        if (!readingTools) return;
-        const hasVisibleIndex = !!tocIndex?.offsetWidth;
-        readingTools.classList.toggle('align-with-index', hasVisibleIndex);
-        if (!hasVisibleIndex) {
-            tocDialog?.style.removeProperty('right');
-            return;
-        }
-        // Follow the index text edge, including its border and inner padding.
-        const left = tocIndex.getBoundingClientRect().left + tocIndex.clientLeft + parseFloat(getComputedStyle(tocIndex).paddingLeft);
-        readingTools.style.setProperty('--tools-left', `${left}px`);
-        tocDialog?.style.setProperty('right', `${document.documentElement.clientWidth - left - readingTools.offsetWidth}px`);
-    }
+    const sectionLabel = document.getElementById('readingSection');
+    const percentLabels = [...document.querySelectorAll('.read-percent')];
+    const indexTopButton = tocIndex?.querySelector('.index-top');
+    if (readingTools) readingTools.hidden = false;
     let previousHeading = '';
-    let previousIndexHeight = -1;
+    let previousPercent = -1;
     function updateReading() {
-        // Shiro 页头随页面滚动，阅读基线固定在视口顶部，不能跟随离屏页头。
-        const readingTop = 24;
+        const readingTop = (readingTools?.offsetHeight || 0) + 24;
         const articleBounds = article?.getBoundingClientRect();
-        let indexResized = false;
-        if (tocIndex?.offsetWidth && articleBounds) {
-            const indexTop = Math.max(parseFloat(getComputedStyle(tocIndex).top), tocIndex.getBoundingClientRect().top);
-            // Shrink the index near the article's end instead of pushing its
-            // heading behind the sticky site header above the next-note links.
-            const indexBottom = readingTools?.classList.contains('align-with-index') ? readingTools.getBoundingClientRect().top - 16 : innerHeight - 40;
-            const height = Math.max(0, Math.floor(Math.min(indexBottom, articleBounds.bottom) - indexTop));
-            if (height !== previousIndexHeight) {
-                tocIndex.style.maxHeight = `${height}px`;
-                previousIndexHeight = height;
-                indexResized = true;
-            }
-        }
         if (progress && article) {
             const start = articleBounds.top + window.scrollY - readingTop;
             const end = articleBounds.bottom + window.scrollY - window.innerHeight;
             const fraction = Math.max(0, Math.min(1, (window.scrollY - start) / Math.max(1, end - start)));
             progress.style.transform = `scaleX(${fraction})`;
+            const percent = Math.round(fraction * 100);
+            if (previousPercent !== percent) {
+                percentLabels.forEach(label => { label.textContent = `${percent}%`; });
+                previousPercent = percent;
+            }
+            const atStart = window.scrollY < 100;
+            if (indexTopButton) indexTopButton.hidden = atStart;
         }
         let active = '';
         headings.forEach(heading => { if (heading.getBoundingClientRect().top <= readingTop + 12) active = heading.id; });
         if (headings.length && articleBounds.bottom <= window.innerHeight + 1) {
             active = headings[headings.length - 1].id;
         }
+        if (active === previousHeading) return;
+        previousHeading = active;
+        if (sectionLabel) sectionLabel.textContent = headings[headingIndex.get(active)]?.textContent.trim() || 'Contents';
         // 标记已读章节，当前章节及其尚未读完的父级章节保持未完成状态。
         const activeIndex = headingIndex.get(active) ?? -1;
         const openSections = new Set();
@@ -347,11 +474,8 @@ function initializeArticleTools() {
             if (selected) link.setAttribute('aria-current', 'location');
             else link.removeAttribute('aria-current');
         });
-        if (active !== previousHeading || indexResized) {
-            // Follow reading progress without fighting someone browsing the index.
-            if (tocIndex && !tocIndex.matches(':hover') && !tocIndex.contains(document.activeElement)) revealTocLocation(tocIndex);
-            previousHeading = active;
-        }
+        // Follow reading progress without interrupting someone exploring the index.
+        if (tocIndex && !tocIndex.matches(':hover') && !tocIndex.contains(document.activeElement)) revealTocLocation(tocIndex);
     }
     if (article) {
         let scheduled = false;
@@ -361,15 +485,13 @@ function initializeArticleTools() {
             requestAnimationFrame(() => { updateReading(); scheduled = false; });
         }, {passive: true});
         window.addEventListener('resize', () => {
-            alignReadingTools();
             updateReading();
             revealTocLocation(tocIndex);
         }, {passive: true});
         window.addEventListener('load', () => {
-            alignReadingTools();
             updateReading();
         });
-        alignReadingTools();
+        new ResizeObserver(updateReading).observe(article);
         updateReading();
     }
 
@@ -403,5 +525,6 @@ function initializeArticleTools() {
         return clone.textContent.replace(/\n{3,}/g, '\n\n').trim();
     }
     const copyArticle = document.getElementById('copyArticleBtn');
+    if (copyArticle) copyArticle.hidden = false;
     copyArticle?.addEventListener('click', () => copyText(extractArticle(), copyArticle));
 }

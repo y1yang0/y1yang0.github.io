@@ -1,0 +1,46 @@
+#main:has(>.about-page) {display:grid;align-items:center;}
+.about-page {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);gap:7%;align-items:center;}
+.about-page .article-header {margin:0;}
+.about-page .article-header .eyebrow {color:var(--accent);margin-bottom:12px;}
+.about-page .article-header h1 {font-size:clamp(40px,4.3vw,56px);font-weight:500;line-height:1.13;}
+.about-page h1 span {font:400 .68em/1 var(--display);letter-spacing:.03em;color:var(--muted);margin-left:.22em;}
+.about-position {font:19px/1.5 var(--editorial);color:var(--secondary);margin-top:8px;}
+.about-page section {margin-top:30px;}
+.about-page h2 {display:flex;align-items:center;gap:15px;margin-bottom:9px;}
+.about-page h2::after {content:'';height:1px;flex:1;background:var(--line);}
+.about-projects {padding:0;margin:0;list-style:none;}
+.about-projects a {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;min-height:44px;padding:6px 0;font:18px/1.4 var(--editorial);overflow-wrap:anywhere;}
+.about-role,.about-contact dt {font:13px/1.5 var(--sans);color:var(--muted);}
+.about-arrow {color:var(--muted);}
+.about-page a:is(:hover,:focus-visible) .about-arrow {color:var(--accent);}
+.about-contact {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:26px;margin:0;}
+.about-contact dd {display:flex;align-items:center;flex-wrap:wrap;min-height:40px;margin:0;font:17px/1.5 var(--editorial);}
+.about-contact a {display:inline-flex;align-items:center;gap:8px;min-height:40px;overflow-wrap:anywhere;}
+.about-contact a:hover {text-decoration:underline;text-decoration-color:var(--pen);}
+#copyEmail {display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;background:none;border-radius:50%;color:var(--muted);}
+#copyEmail:hover {background:var(--sage);color:var(--accent);}
+#copyEmail.copied {color:var(--accent);}
+#copyEmail.copied g,#copyEmail:not(.copied) svg>path {display:none;}
+#emailStatus {font:13px/1.5 var(--sans);color:var(--accent);}
+.study-art {display:block;width:100%;height:auto;}
+@media(max-width:960px) {
+    .about-page {grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:4%;}
+    .about-projects a {font-size:16px;gap:8px;}
+}
+@media(max-width:720px) {
+    .about-page {grid-template-columns:minmax(0,1fr);gap:24px;max-width:490px;margin-inline:auto;}
+    .about-position {font-size:17px;margin-top:6px;}
+    .about-page section {margin-top:24px;}
+    .about-page h2 {margin-bottom:6px;}
+    .about-contact {column-gap:18px;}
+    .about-contact dd {font-size:16px;}
+    .study-art {width:min(100%,340px);margin:auto;}
+}
+@media(max-width:360px) {
+    .about-projects a {font-size:15px;gap:5px;}
+    .about-role,#emailStatus {font-size:12px;}
+}
+@media print {
+    .about-page {display:block;}
+    #copyEmail,#emailStatus,.study-art {display:none;}
+}

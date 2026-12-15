@@ -251,11 +251,19 @@ test('纸张、印章、首页与直线归档使用 Shiro 视觉，阅读和旅�
   const index = fs.readFileSync(path.join(rootDir, 'layout/index.njk'), 'utf8');
   assert.match(css, /--accent:#b0171a/);
   assert.match(css, /--paper:#3a3632/);
-  assert.match(css, /\.shiro-paper \{[^}]*max-width:1024px[^}]*border-radius:16px[^}]*box-shadow:var\(--paper-shadow\)/);
+  const paper = require('cssom').parse(css).cssRules.find(rule => rule.selectorText === '.shiro-paper').style;
+  assert.equal(paper['max-width'], '1024px');
+  assert.equal(paper['box-shadow'], undefined);
+  assert.equal(paper['border-radius'], undefined);
+  assert.match(header, /class="lake-art"/);
+  assert.match(index, /class="post-topics"/);
+  for (const asset of ['lake.webp', 'study.webp', 'paper.svg']) {
+    assert.ok(fs.existsSync(path.join(rootDir, 'source/art', asset)), asset);
+  }
   assert.match(css, /\.site-header \{position:relative/);
   assert.match(css, /\.reading-progress \{position:fixed[^}]*top:0/);
   assert.match(css, /\.river-year::before \{[^}]*width:1px/);
-  assert.doesNotMatch(css, /feTurbulence|rotate\(|--link-wave/);
+  assert.doesNotMatch(css, /feTurbulence|transform:\s*rotate\(|--link-wave/);
   assert.match(layout, /class="shiro-frame"/);
   assert.match(layout, /shiro-paper--travel/);
   assert.match(layout, /shiro-paper--reading/);
@@ -266,8 +274,8 @@ test('纸张、印章、首页与直线归档使用 Shiro 视觉，阅读和旅�
   assert.doesNotMatch(index, /journal-hero|banner-line-art/);
   assert.match(index, /post-card\.njk/);
   const card = fs.readFileSync(path.join(rootDir, 'layout/_partial/components/post-card.njk'), 'utf8');
-  assert.doesNotMatch(card, /entry-open|Read more/i);
-  assert.doesNotMatch(css, /\.entry-open/);
+  assert.doesNotMatch(card, /entry-open|entry-art|Read more/i);
+  assert.doesNotMatch(css, /\.entry-open|\.entry-art/);
 });
 
 test('首页文章悬停不再位移，标题仍保留链接反馈且正文未改为全手写', () => {
@@ -348,7 +356,7 @@ test('首页日期、字数和分类按顺序共用一行，以点分隔且没�
   }
 });
 
-test('首页元信息居中且始终不换行，窄屏长分类可横向滚动', () => {
+test('首页元信息始终不换行，窄屏长分类可横向滚动', () => {
   const css = fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8');
   const sheet = require('cssom').parse(css);
   const styleFor = (selector, rules = sheet.cssRules) => rules.find(rule => rule.selectorText === selector)?.style;
@@ -367,6 +375,91 @@ test('首页元信息居中且始终不换行，窄屏长分类可横向滚动',
   const mobile = sheet.cssRules.find(rule => rule.media?.mediaText === '(max-width:720px)');
   assert.equal(styleFor('.entry-bottom', mobile.cssRules)['font-size'], '11px');
   assert.equal(styleFor('.entry-bottom', mobile.cssRules).gap, '6px');
+});
+
+test('首页按分类名称筛选，多分类文章只计一次，All 恢复全部文章', t => {
+  const dom = new JSDOM(`
+    <div class="post-topics" hidden><button data-filter="">All</button><button data-filter="Go">Go</button></div>
+    <p id="filterSummary"></p>
+    <div class="post-entry"><a class="entry-topic">Go</a></div>
+    <div class="post-entry"><a class="entry-topic">Compiler</a><a class="entry-topic">Go</a></div>
+    <div class="post-entry"><a class="entry-topic">Golang</a></div>
+    <div class="post-entry"></div>`, { runScripts: 'outside-only' });
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  dom.window.eval(main.slice(main.indexOf('function initializePostFilters'), main.indexOf('function initializeArchives')));
+  dom.window.eval('initializePostFilters()');
+  assert.equal(doc.querySelector('.post-topics').hidden, false);
+  doc.querySelector('[data-filter="Go"]').click();
+  assert.deepEqual([...doc.querySelectorAll('.post-entry')].map(entry => entry.hidden), [false, false, true, true]);
+  assert.equal(doc.querySelector('#filterSummary').textContent, '2 posts in Go');
+  doc.querySelector('[data-filter=""]').click();
+  assert.equal(doc.querySelectorAll('.post-entry[hidden]').length, 0);
+  assert.equal(doc.querySelector('[aria-pressed="true"]').textContent, 'All');
+});
+
+test('首页记住列表密度，返回文章列表时恢复当次筛选', t => {
+  const dom = new JSDOM(`<section class="writing-section">
+    <button id="compactPosts" hidden></button>
+    <div class="post-topics" hidden><button data-filter="">All</button><button data-filter="Go">Go</button></div>
+    <p id="filterSummary"></p>
+    <div class="post-entry"><a class="entry-topic">Go</a></div>
+    <div class="post-entry"><a class="entry-topic">Misc</a></div>
+  </section>`, {runScripts: 'outside-only', url: 'https://example.test/'});
+  t.after(() => dom.window.close());
+  const {window} = dom;
+  const doc = window.document;
+  window.localStorage.setItem('shiro-compact', 'true');
+  window.history.replaceState({homeTopic: 'Go', other: 'keep'}, '');
+  window.eval(main.slice(main.indexOf('function initializePostFilters'), main.indexOf('function initializeArchives')));
+  window.eval('initializePostFilters()');
+  assert.equal(doc.querySelectorAll('.post-entry[hidden]').length, 1);
+  assert.equal(doc.querySelector('[data-filter=Go]').dataset.count, '1');
+  assert.equal(doc.querySelector('.post-topics [aria-pressed=true]').dataset.filter, 'Go');
+  assert.equal(doc.querySelector('#compactPosts').getAttribute('aria-pressed'), 'true');
+  assert.ok(doc.querySelector('.writing-section.is-compact'));
+  doc.querySelector('#compactPosts').click();
+  assert.equal(window.localStorage.getItem('shiro-compact'), 'false');
+  doc.querySelector('[data-filter=""]').click();
+  assert.equal(window.history.state.homeTopic, '');
+  assert.equal(window.history.state.other, 'keep');
+});
+
+test('归档按完整分类路径筛选并随浏览器历史恢复', async t => {
+  const dom = new JSDOM(`
+    <title>Archives · 楊易</title>
+    <section data-river data-total="2" data-summary="2 notes">
+      <h1 data-river-title>Archives</h1><p data-river-count></p>
+      <nav class="river-filter">
+        <a href="/archives/" data-title="Archives" data-topic="">All</a>
+        <a href="/categories/Compiler/Go/" data-title="Go" data-topic="categories/Compiler/Go/">Compiler / Go</a>
+      </nav>
+      <label class="year-jump"><select><option value="">Jump</option></select></label>
+      <section class="river-year" id="y2024"><div class="river-entry" data-topics="|categories/Go/|"></div></section>
+      <section class="river-year" id="y2023"><div class="river-entry" data-topics="|categories/Compiler/|categories/Compiler/Go/|"></div></section>
+    </section>`, { runScripts: 'outside-only', url: 'https://example.test/archives/' });
+  t.after(() => dom.window.close());
+  const { window } = dom;
+  const doc = window.document;
+  window.eval(main.slice(main.indexOf('function initializeRiver'), main.indexOf('const codeLanguages')));
+  window.eval('initializeRiver()');
+  doc.querySelector('[data-title="Go"]').click();
+  assert.equal(window.location.pathname, '/categories/Compiler/Go/');
+  assert.equal(doc.querySelector('.is-muted').dataset.topics, '|categories/Go/|');
+  assert.equal(doc.title, 'Go · Archives · 楊易');
+  assert.ok(doc.querySelector('#y2024').hidden);
+  assert.equal(doc.querySelector('#y2023').hidden, false);
+  assert.equal(doc.querySelector('.year-jump').hidden, true);
+  assert.equal(doc.querySelector('[data-river-count]').textContent, '1 of 2 posts');
+  const restored = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+  window.history.back();
+  await restored;
+  assert.equal(doc.querySelectorAll('.is-muted').length, 0);
+  assert.equal(doc.querySelectorAll('.river-year[hidden]').length, 0);
+  assert.equal(doc.querySelector('.year-jump').hidden, false);
+  assert.deepEqual([...doc.querySelectorAll('option')].map(item => item.value), ['', 'y2024', 'y2023']);
+  assert.equal(doc.querySelector('[aria-current]').textContent, 'All');
+  assert.equal(doc.title, 'Archives · 楊易');
 });
 
 test('AI era 与 Novel 共用纯文字徽章，没有图标，其他里程碑保留原文', () => {
@@ -392,7 +485,7 @@ test('AI era 与 Novel 共用纯文字徽章，没有图标，其他里程碑保
 test('时间线起始标记与配置里程碑共用徽章，传统列表的 AI 标记仍保留', () => {
   for (const eraStart of [true, false]) {
     const html = templates.renderString('{% import "_macro/archive.njk" as archive with context %}{{ archive.render_river(posts, "Archives", "", false) }}', {
-      posts: [], theme: { archive: { milestones: { 2026: 'AI era', 2025: 'Novel', 2020: 'COVID pandemic' } } },
+      posts: [], url_for: path => '/' + path, theme: { archive: { milestones: { 2026: 'AI era', 2025: 'Novel', 2020: 'COVID pandemic' } } },
       journal_timeline: () => ({ total: 3, matched: 3, first: 2020, last: 2026,
         stretches: [2026, 2025, 2020].map(year => ({ type: 'year', year, era: year === 2026,
           eraStart: year === 2026 && eraStart, entries: [] })) })
@@ -486,6 +579,11 @@ test('Hexo 实际渲染：首页、归档、文章、About 和两国 Journal 均
       assert.ok(matchingWidths.length, route);
       assert.ok(matchingWidths.every(rule => rule.style['max-width'] === '1024px'), route);
       assert.ok(doc.querySelector('.site-title a'), route);
+      assert.equal(doc.querySelectorAll('.lake-art').length, route === 'index.html' ? 1 : 0, route);
+      assert.equal(doc.querySelector('.entry-art'), null, route);
+      assert.ok(doc.querySelector('#openSearch'), route);
+      assert.match(doc.querySelector('#postSearch').dataset.index, /^\/search\.json\?v=[\da-f]{12}$/, route);
+      assert.ok(doc.querySelector('script[src^="/js/search.js?v="]'), route);
       assert.equal(doc.querySelectorAll('#themeToggle').length, 1, route);
       assert.equal(doc.querySelector('#themeMenu'), null, route);
       assert.equal(doc.querySelector('#themeToggle').hasAttribute('aria-haspopup'), false, route);
@@ -511,6 +609,20 @@ test('Hexo 实际渲染：首页、归档、文章、About 和两国 Journal 均
         assert.ok(doc.querySelector('#travelMap'), route);
         assert.ok(doc.querySelector('#travelJournalData'), route);
         assert.ok(doc.querySelector('#travelPhotoViewer'), route);
+        assert.ok(doc.querySelector('link[href^="/css/photo-viewer.css?v="]'), route);
+        const journal = JSON.parse(doc.querySelector('#travelJournalData').textContent);
+        const covers = [...doc.querySelectorAll('.travel-cover')];
+        assert.equal(covers.length, Object.keys(journal.albums).length, route);
+        assert.ok(covers.length > 0);
+        for (const cover of covers) {
+          const album = journal.albums[cover.dataset.album];
+          const photos = album.entries.flatMap(entry => entry.photos || []);
+          if (!photos.length) continue;
+          const src = cover.querySelector('img').getAttribute('src');
+          assert.ok(photos.some(photo => (photo.preview || photo.src) === src), route);
+          assert.ok(photos.filter(photo => photo.src.startsWith('/images/travel/'))
+            .every(photo => photo.preview?.startsWith('/journal/previews/') && photo.previewBytes > 0));
+        }
         assert.ok(doc.querySelector('script[type="module"][src^="/js/travel-journal.js?v="]'), route);
         assert.ok(doc.querySelector('link[rel="modulepreload"]'), route);
       } else if (route.startsWith('2024/')) {

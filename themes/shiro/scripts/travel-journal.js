@@ -2,27 +2,39 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { escapeHTML } = require('hexo-util');
+const { escapeHTML, url_for } = require('hexo-util');
 const { serializeJournal } = require(path.join(hexo.base_dir, 'tools/travel-markdown'));
 const { countries, countryFor } = require(path.join(hexo.base_dir, 'tools/travel-countries'));
 const { compileJournal, mapPlaces } = require(path.join(hexo.base_dir, 'tools/travel-journal'));
 const { addTravelImageMetadata, applyTravelImageMetadata } = require(path.join(hexo.base_dir, 'tools/travel-image-metadata'));
+const { buildTravelPreviews } = require(path.join(hexo.base_dir, 'tools/travel-previews'));
 
 let mapData = new Map();
 let journals = new WeakMap();
 let imageMetadata = new Map();
+let previewRoutes = [];
+hexo.extend.generator?.register('travel_previews', () => previewRoutes);
 hexo.extend.helper.register('travel_country', function (page = this.page) { return countryFor(page); });
 hexo.extend.helper.register('travel_countries', () => countries);
 hexo.extend.filter.register('before_generate', async () => {
   mapData = new Map();
   journals = new WeakMap();
   imageMetadata = new Map();
-  const pages = [...hexo.locals.get('pages').toArray(), ...hexo.locals.get('posts').toArray()];
-  for (const page of pages.filter(page => page.travel_journal)) {
+  const pages = [...hexo.locals.get('pages').toArray(), ...hexo.locals.get('posts').toArray()]
+    .filter(page => page.travel_journal);
+  for (const page of pages) {
     await addTravelImageMetadata(readJournal(page), {
       sourceDir: hexo.source_dir, pageSource: page.source, metadata: imageMetadata
     });
   }
+  const cache = hexo.model('Cache');
+  previewRoutes = await buildTravelPreviews(imageMetadata, {
+    sourceDir: hexo.source_dir,
+    cacheDir: path.join(hexo.base_dir, '.cache/travel-previews'),
+    sourceHash: file => cache.findById(path.relative(hexo.base_dir, file).split(path.sep).join('/'))?.hash,
+    urlFor: route => url_for.call(hexo, route, { relative: false })
+  });
+  for (const page of pages) applyTravelImageMetadata(readJournal(page), imageMetadata);
 });
 
 function readMap(page) {
@@ -59,6 +71,30 @@ hexo.extend.helper.register('travel_journal_payload', function (page = this.page
 
 hexo.extend.helper.register('travel_map_viewbox', function () { return readMap(this.page).viewBox.join(' '); });
 
+hexo.extend.helper.register('travel_album_summary', function (page = this.page) {
+  const recorded = Object.values(readJournal(page).stats.byPlace).filter(place => place.recorded);
+  return { places: recorded.length, photos: recorded.reduce((sum, place) => sum + place.photos, 0) };
+});
+
+hexo.extend.helper.register('travel_album_index', function (page = this.page, covers = []) {
+  const country = countryFor(page);
+  const { albums, stats: { byPlace } } = readJournal(page);
+  const preferred = new Set(covers || []);
+  return mapPlaces(readMap(page), country)
+    .filter(place => byPlace[place.id]?.recorded)
+    .map(({ id, name, province }) => {
+      const photos = albums[id].entries.flatMap(entry => entry.photos || []);
+      const cover = photos.find(photo => preferred.has(path.basename(photo.src))) || photos[0];
+      return {
+        id: String(id),
+        name: country.mapLevel === 'province' ? name : name.replace(/(?:特别行政区|自治州|地区|市)$/u, ''),
+        province: country.mapLevel === 'province' || name === province ? '' : province,
+        photos: byPlace[id].photos,
+        cover: cover?.preview || cover?.src || ''
+      };
+    }).sort((a, b) => b.photos - a.photos);
+});
+
 // 与 album.mjs 的 renderCityControls 同构：城市列表随 HTML 直出，脚本就绪后再接管交互。
 hexo.extend.helper.register('travel_album_cities', function (page = this.page) {
   const country = countryFor(page);
@@ -72,7 +108,8 @@ hexo.extend.helper.register('travel_album_cities', function (page = this.page) {
       type: 'button', 'data-city-id': place.id,
       'aria-label': `${shortName(place.name)}，${place.photos} 张照片`,
       title: `${place.name} · ${place.photos} 张照片`, 'aria-pressed': 'false'
-    }, escapeHTML(`${shortName(place.name)}(${place.photos})`))).join('');
+    }, element('span', {}, escapeHTML(shortName(place.name))) +
+      element('span', { class: 'travel-album-count' }, String(place.photos)))).join('');
 });
 
 hexo.extend.helper.register('travel_map_payload', function () {

@@ -1,0 +1,12 @@
+<dialog id="postSearch" class="post-search" data-index="{{ journal_search_url() }}" aria-label="Search posts">
+    <div class="search-bar">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+        <input id="searchQuery" type="search" placeholder="Search posts…" aria-label="Search posts" aria-controls="searchResults" autocomplete="off" spellcheck="false" autofocus>
+        <button type="button" class="search-close" aria-label="Close search">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+    </div>
+    <p class="search-status" role="status"></p>
+    <button type="button" class="search-retry" hidden>Try again</button>
+    <ul class="search-results" id="searchResults"></ul>
+</dialog>

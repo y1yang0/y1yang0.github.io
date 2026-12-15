@@ -1,0 +1,43 @@
+<dialog id="travelPhotoViewer" class="travel-photo-viewer" aria-label="旅行照片预览" aria-describedby="travelViewerCaption">
+    <header class="travel-viewer-bar">
+        <span id="travelViewerPlace"></span>
+        <span id="travelViewerCounter" aria-live="polite" aria-atomic="true"></span>
+        <div class="travel-viewer-tools">
+            <button type="button" id="travelViewerReset" aria-label="恢复全图" title="恢复全图" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></svg>
+            </button>
+            <button type="button" id="travelViewerLensToggle" aria-label="3 倍放大镜" aria-pressed="false" aria-describedby="travelLensHint" title="3 倍放大镜 · 用鼠标或方向键移动" hidden disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5M7.5 10.5h6"/><path class="travel-lens-plus" d="M10.5 7.5v6"/></svg>
+            </button>
+            <span class="visually-hidden" id="travelLensHint">开启后可用鼠标或方向键移动放大镜。</span>
+            <button type="button" data-close-photo aria-label="关闭照片" title="关闭照片 (Esc)" autofocus>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+            </button>
+        </div>
+    </header>
+    <figure>
+        <div id="travelViewerStage" class="travel-viewer-stage">
+            <img id="travelViewerPreview" alt="" draggable="false" hidden>
+            <img id="travelViewerImage" alt="" draggable="false" hidden>
+            <div class="travel-photo-lens-layer" aria-hidden="true">
+                <div class="travel-photo-lens" id="travelPhotoLens" hidden>
+                    <canvas id="travelPhotoMagnifier" width="280" height="280"></canvas>
+                    <span class="travel-photo-lens-label">3×</span>
+                </div>
+            </div>
+        </div>
+        <figcaption id="travelViewerCaption"></figcaption>
+    </figure>
+    <div class="travel-viewer-message">
+        <p id="travelViewerStatus" role="status"></p>
+        <button type="button" id="travelViewerRetry" hidden>重新加载</button>
+    </div>
+    <nav aria-label="浏览照片">
+        <button type="button" data-prev-photo aria-label="上一张照片" title="上一张照片 (←)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
+        </button>
+        <button type="button" data-next-photo aria-label="下一张照片" title="下一张照片 (→)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg>
+        </button>
+    </nav>
+</dialog>

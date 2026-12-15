@@ -1,7 +1,58 @@
 {% extends "_layout.njk" %}
+{% macro external_arrow() %}
+<svg class="about-arrow" aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 15.5 15 5M5.5 5H15v9.5"/></svg>
+{% endmacro %}
 {% block content %}
+{% if page.path == 'about/index.html' %}
+{% set profile = page.profile %}
+<article class="about-page">
+    <div>
+        <header class="article-header">
+            <p class="eyebrow">{{ page.title | capitalize }}</p>
+            <h1>{{ config.author | escape }} <span lang="zh-Hant">{{ config.title | escape }}</span></h1>
+            <p class="about-position">{{ profile.position | escape }}</p>
+        </header>
+        {% if page.content | trim %}<div class="prose-shiro">{{ page.content }}</div>{% endif %}
+        <section aria-labelledby="aboutProjects">
+            <h2 class="eyebrow" id="aboutProjects">Open source</h2>
+            <ul class="about-projects">
+                {% for project in profile.projects %}
+                <li>
+                    <a href="{{ project.url | escape }}">
+                        <span>{{ project.name | escape }}</span>
+                        <span class="about-role">{{ project.role | escape }}</span>
+                        {{ external_arrow() }}
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        <section aria-labelledby="aboutContact">
+            <h2 class="eyebrow" id="aboutContact">Contact</h2>
+            <dl class="about-contact">
+                <dt>Email</dt>
+                <dd>
+                    <a id="aboutEmail" href="mailto:{{ profile.email | escape }}">{{ profile.email | escape }}</a>
+                    <button id="copyEmail" type="button" aria-label="Copy email address" title="Copy email address" hidden>
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <g><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></g>
+                            <path d="m4 12 5 5L20 6"/>
+                        </svg>
+                    </button>
+                    <span id="emailStatus" role="status" aria-atomic="true"></span>
+                </dd>
+                <dt>GitHub</dt>
+                <dd><a href="https://github.com/{{ profile.github | escape }}">{{ profile.github | escape }}{{ external_arrow() }}</a></dd>
+            </dl>
+        </section>
+    </div>
+    <img src="{{ journal_asset('art/study.webp') }}" alt="" class="study-art" width="960" height="720">
+</article>
+<script src="{{ journal_asset('js/about.js') }}" defer></script>
+{% else %}
 <article class="content-article standalone-page">
-    <header class="article-header">{% if page.path != 'about/index.html' %}<p class="eyebrow">From the notebook</p>{% endif %}<h1>{{ page.title | capitalize }}</h1></header>
+    <header class="article-header"><p class="eyebrow">From the notebook</p><h1>{{ page.title | capitalize }}</h1></header>
     <div class="prose-shiro">{{ page.content }}</div>
 </article>
+{% endif %}
 {% endblock %}

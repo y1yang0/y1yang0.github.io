@@ -46,7 +46,8 @@ export function createAlbum({root, albums, stats, available = true, places = [],
         albumCities.replaceChildren();
         recordedCities.forEach(city => {
             const count = photoCount(city.id);
-            const button = make('button', '', `${shortName(city.name)}(${count})`);
+            const button = make('button');
+            button.append(make('span', '', shortName(city.name)), make('span', 'travel-album-count', count));
             button.type = 'button';
             button.dataset.cityId = city.id;
             button.setAttribute('aria-label', `${shortName(city.name)}，${count} 张照片`);
@@ -55,6 +56,11 @@ export function createAlbum({root, albums, stats, available = true, places = [],
             button.addEventListener('click', () => onSelect(city.id, {scroll: true, focus: true}));
             albumCities.append(button);
         });
+    }
+    function markSelectedCity() {
+        for (const button of albumCities.querySelectorAll('[data-city-id]')) {
+            button.setAttribute('aria-pressed', String(button.dataset.cityId === selectedId));
+        }
     }
     function clearAlbumLoads() {
         albumLoadEpoch += 1;
@@ -78,7 +84,7 @@ export function createAlbum({root, albums, stats, available = true, places = [],
         });
     }
     function updatePhotoMeta(photo, progress = '') {
-        photo.fileSize.textContent = formatFileSize(photo.sizeBytes);
+        photo.fileSize.textContent = photo.preview ? '' : formatFileSize(photo.sizeBytes);
         photo.fileSize.hidden = !photo.fileSize.textContent;
         photo.progress.textContent = progress;
         photo.progress.hidden = !progress;
@@ -93,6 +99,12 @@ export function createAlbum({root, albums, stats, available = true, places = [],
         photo.image.removeAttribute('src');
         photo.request?.release();
         photo.request = null;
+        if (photo.preview) {
+            photo.preview = '';
+            finishAlbumLoad(photo);
+            queueAlbumPhoto(photo);
+            return;
+        }
         photo.image.hidden = true;
         photo.image.setAttribute('aria-busy', 'false');
         photo.image.dataset.imageState = 'error';
@@ -127,9 +139,10 @@ export function createAlbum({root, albums, stats, available = true, places = [],
             photo.image.setAttribute('aria-busy', 'true');
             photo.image.dataset.imageState = 'loading';
             updatePhotoMeta(photo, '加载中…');
-            if (!imageLoader) { photo.image.src = photo.src; continue; }
-            const request = imageLoader.load(photo.src, {
-                sizeBytes: photo.sizeBytes,
+            const src = photo.preview || photo.src;
+            if (!imageLoader) { photo.image.src = src; continue; }
+            const request = imageLoader.load(src, {
+                sizeBytes: photo.preview ? photo.previewBytes : photo.sizeBytes,
                 onProgress: ({percent}) => {
                     if (!photoIsCurrent(photo, token) || !photo.loading) return;
                     updatePhotoMeta(photo, Number.isFinite(percent) ? `加载 ${percent}%` : '加载中…');
@@ -138,7 +151,7 @@ export function createAlbum({root, albums, stats, available = true, places = [],
             photo.request = request;
             request.promise.then(resource => {
                 if (!photoIsCurrent(photo, token)) return;
-                if (resource.sizeBytes > 0) photo.sizeBytes = resource.sizeBytes;
+                if (!photo.preview && resource.sizeBytes > 0) photo.sizeBytes = resource.sizeBytes;
                 updatePhotoMeta(photo, photo.progress.textContent || '加载中…');
                 photo.image.src = resource.src;
                 if (photo.image.complete && photo.image.naturalWidth) finishPhotoLoad(photo);
@@ -246,16 +259,26 @@ export function createAlbum({root, albums, stats, available = true, places = [],
             if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return '';
             return height > width ? 'portrait' : width > height ? 'landscape' : '';
         };
-        for (let index = 0; index + 2 < items.length;) {
+        const directions = items.map(orientation);
+        // 四张中有一张竖图时，优先用第一张横图开篇，其余三张仍按原序混排。
+        const lead = directions.length === 4 && directions[0] === 'landscape'
+            && directions.filter(value => value === 'landscape').length === 3 && directions.includes('portrait');
+        if (lead) grid.firstElementChild.classList.add('is-single');
+        if (items.length === 2 && directions.includes('portrait') && directions.includes('landscape')) {
+            grid.classList.add('is-pair');
+            grid.style.setProperty('--travel-pair-columns', items.map(photo => `${photo.width / photo.height}fr`).join(' '));
+        }
+        let index = lead ? 1 : 0;
+        while (index + 2 < items.length) {
             const trio = items.slice(index, index + 3);
-            const directions = trio.map(orientation);
-            if (directions.filter(value => value === 'portrait').length !== 1
-                || directions.filter(value => value === 'landscape').length !== 2) {
+            const trioDirections = directions.slice(index, index + 3);
+            if (trioDirections.filter(value => value === 'portrait').length !== 1
+                || trioDirections.filter(value => value === 'landscape').length !== 2) {
                 // 未能凑组时按原来的两张一行前进，避免在照片组前留下半空行。
                 index += 2;
                 continue;
             }
-            const portraitIndex = directions.indexOf('portrait');
+            const portraitIndex = trioDirections.indexOf('portrait');
             const portrait = trio[portraitIndex];
             const landscapes = trio.filter((_, position) => position !== portraitIndex);
             const group = make('div', 'travel-photo-mixed');
@@ -276,6 +299,7 @@ export function createAlbum({root, albums, stats, available = true, places = [],
             mixedGroups.push({group, photos: [portrait, ...landscapes]});
             index += 3;
         }
+        if (items.length - index === 1) grid.lastElementChild.classList.add('is-single');
     }
     function renderEntries(city) {
         clearAlbumLoads();
@@ -329,7 +353,9 @@ export function createAlbum({root, albums, stats, available = true, places = [],
                 const progress = make('span', 'image-load-progress');
                 metadata.append(fileSize, progress);
                 caption.append(metadata);
-                const item = {...photo, src, alt, image, button, metadata, fileSize, progress};
+                figure.classList.toggle('is-portrait', photo.height > photo.width);
+                const placeTitle = [shortName(city.name), text(entry.title)].filter(Boolean).join(' · ');
+                const item = {...photo, src, preview: validImage(photo.preview), placeTitle, alt, image, button, metadata, fileSize, progress};
                 item.retryLoad = () => retryPhoto(item);
                 updatePhotoMeta(item);
                 gallery.push(item);
@@ -372,7 +398,7 @@ export function createAlbum({root, albums, stats, available = true, places = [],
             details.hidden = false;
             selectedId = place.id;
             const items = renderEntries(place);
-            renderCityControls();
+            markSelectedCity();
             return items;
         },
         hide() {
@@ -380,7 +406,7 @@ export function createAlbum({root, albums, stats, available = true, places = [],
             gallery = [];
             selectedId = '';
             details.hidden = true;
-            renderCityControls();
+            markSelectedCity();
         },
         setPlaces(nextPlaces) {
             places = nextPlaces;

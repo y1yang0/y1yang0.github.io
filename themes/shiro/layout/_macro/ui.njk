@@ -23,10 +23,23 @@
 {% endmacro %}
 {% macro render_tag(tag, show_count=false) %}<a class="tag-pill" href="{{ url_for(tag.path) }}">{{ tag.name }}{% if show_count %} <span>{{ tag.length }}</span>{% endif %}</a>{% endmacro %}
 {% macro toc_button(content) %}
-<div class="reading-tools" aria-label="Reading tools">
-    <button type="button" id="copyArticleBtn" data-copy-icon="⧉" aria-label="Copy article" title="Copy article">⧉</button>
-    <button type="button" id="toTopBtn" aria-label="Back to top" title="Back to top">↑</button>
-    {% if content %}<button type="button" id="tocFab" aria-label="Contents" title="Contents" aria-haspopup="dialog" aria-controls="tocPanel" aria-expanded="false">≡</button>{% endif %}
+<div class="reading-tools" role="group" aria-label="Reading tools" hidden>
+    <button type="button" id="tocFab" aria-label="Contents" title="Contents" aria-haspopup="dialog" aria-controls="tocPanel" aria-expanded="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg>
+        <span id="readingSection">Contents</span>
+    </button>
+    <span class="read-percent" aria-hidden="true"></span>
+    <button type="button" id="toTopBtn" aria-label="Back to top" title="Back to top">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+    </button>
 </div>
-{% if content %}<dialog id="tocPanel" class="toc-dialog" aria-labelledby="toc-title"><div class="toc-dialog-heading"><h2 id="toc-title">Contents</h2><button type="button" id="tocClose" aria-label="Close table of contents">×</button></div><nav aria-label="Table of contents">{{ content }}</nav></dialog>{% endif %}
+<dialog id="tocPanel" class="toc-dialog" aria-labelledby="toc-title">
+    <div class="toc-dialog-heading">
+        <h2 id="toc-title">Contents</h2>
+        <button type="button" id="tocClose" aria-label="Close table of contents">
+            <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg>
+        </button>
+    </div>
+    <nav aria-label="Table of contents">{{ content }}</nav>
+</dialog>
 {% endmacro %}

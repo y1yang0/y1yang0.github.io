@@ -14,10 +14,15 @@
         })();
     </script>
     {% set site_title = config.title | default("白夜書簡", true) %}
-    {% set browser_title = site_title %}
-    {% if page.travel_journal %}{% set browser_title = 'Journal' %}{% elif is_post() %}{% set browser_title = page.title %}{% endif %}
-    {% set share_title = site_title if is_home() else page.title %}
-    <title>{{ browser_title }}</title>
+    {% set share_title = page.title %}
+    {% if page.travel_journal %}{% set share_title = 'Journal · ' + travel_country(page).label %}
+    {% elif is_category() %}{% set share_title = page.category + ' · Archives' %}
+    {% elif is_tag() %}{% set share_title = page.tag %}
+    {% elif is_archive() or page.path == 'categories/index.html' %}{% set share_title = 'Archives' + (' · ' + page.year if page.year else '') + (' / ' + page.month if page.month else '') %}
+    {% elif page.path == 'about/index.html' %}{% set share_title = 'About' %}
+    {% elif is_home() %}{% set share_title = 'Page ' + page.current if page.current > 1 else site_title %}
+    {% endif %}
+    <title>{{ share_title | default(site_title, true) | escape }}{% if share_title and share_title != site_title %} · {{ site_title }}{% elif config.subtitle %} · {{ config.subtitle }}{% endif %}</title>
 
     <!-- SEO: description -->
     {% set seo_desc = page.description | default(page.excerpt | striptags | trim | truncate(160, true, '...') | default(config.description, true), true) %}
@@ -38,7 +43,7 @@
 
     <!-- Open Graph -->
     <meta property="og:type" content="{% if is_post() %}article{% else %}website{% endif %}" />
-    <meta property="og:title" content="{{ share_title }}" />
+    <meta property="og:title" content="{{ share_title | default(site_title, true) | escape }}" />
     {% if seo_desc %}
     <meta property="og:description" content="{{ seo_desc }}" />
     {% endif %}
@@ -52,7 +57,7 @@
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="{{ share_title }}" />
+    <meta name="twitter:title" content="{{ share_title | default(site_title, true) | escape }}" />
     {% if seo_desc %}
     <meta name="twitter:description" content="{{ seo_desc }}" />
     {% endif %}
@@ -64,15 +69,13 @@
 
     <!-- 字体本地托管；文楷仅供标题与题记使用，按字形加载切片。 -->
     <link rel="preload" href="{{ url_for('fonts/hero-yuji-syuku.woff2') }}" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="{{ url_for('fonts/noto-serif-sc-400.woff2') }}" as="font" type="font/woff2" crossorigin>
-    {% if has_gallery_images %}
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/lightgallery/2.8.3/css/lightgallery.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/lightgallery/2.8.3/css/lg-zoom.min.css">
-    {% endif %}
+    {% if is_post() %}<link rel="preload" href="{{ url_for('fonts/noto-serif-sc-400.woff2') }}" as="font" type="font/woff2" crossorigin>{% endif %}
     <link rel="stylesheet" href="{{ journal_asset('css/hand-font.css') }}">
     <link rel="stylesheet" href="{{ journal_asset('css/journal.css') }}">
+    {% if page.path == 'about/index.html' %}<link rel="stylesheet" href="{{ journal_asset('css/about.css') }}">{% endif %}
     {% if page.travel_journal %}<link rel="stylesheet" href="{{ journal_asset('css/travel-journal.css') }}">
     {% for module in journal_module_preloads() %}<link rel="modulepreload" href="{{ module }}">{% endfor %}{% endif %}
+    {% if page.travel_journal or has_gallery_images %}<link rel="stylesheet" href="{{ journal_asset('css/photo-viewer.css') }}">{% endif %}
 
     <!-- Analytics -->
     {% include "../analytics/google.njk" %}

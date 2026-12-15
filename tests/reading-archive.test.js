@@ -147,7 +147,7 @@ test('侧栏和弹窗目录同步已读状态，保留父级章节并支持向�
     window, innerHeight: 800,
     // 非固定的 Shiro 页头已滚出视口，不能影响章节判断。
     header: { getBoundingClientRect: () => ({ bottom: -500 }) },
-    progress: null, tocIndex: null,
+    progress: null, tocIndex: null, readingTools: null, sectionLabel: null,
     article: { getBoundingClientRect: () => ({ top: -window.scrollY, bottom: 2000 - window.scrollY }) },
     headings, headingIndex: new Map(headings.map((heading, index) => [heading.id, index])),
     tocLinks, tocTargets: new Map(tocLinks.map(link => [link, link.target])),
@@ -187,8 +187,8 @@ test('正文强调与六级标题保留层级，行内代码恢复轻量排版�
   assert.equal(readingStyle('.prose-shiro strong').color, 'var(--ink)');
   assert.equal(readingStyle('.prose-shiro em')['font-style'], 'italic');
   assert.equal(readingStyle('.prose-shiro i')['font-style'], 'italic');
-  const sizes = ['2.25em', '1.5em', '1.25em', '1em', '.9375em', '.875em'];
-  const weights = ['800', '700', '600', '600', '600', '600'];
+  const sizes = ['1.76em', '1.43em', '1.2em', '1em', '.9375em', '.875em'];
+  const weights = ['700', '600', '600', '600', '600', '600'];
   for (let i = 0; i < 6; i++) {
     const style = readingStyle(`.prose-shiro h${i + 1}`);
     assert.equal(style['font-size'], sizes[i]);
@@ -314,7 +314,9 @@ test('代码行号和正文统一行高，手机沿用旧版隐藏行号，打�
   assert.equal(readingStyle('.prose-shiro .highlight pre')['font-size'], '14px');
   assert.equal(readingStyle('.prose-shiro .highlight .gutter').background, 'var(--gutter-bg)');
   assert.equal(readingStyle('.prose-shiro .highlight .gutter', '(max-width:640px)').display, 'none');
-  assert.equal(readingStyle('.prose-shiro .highlight pre', '(max-width:720px)')['font-size'], '12px');
+  assert.equal(readingStyle('.prose-shiro .highlight pre', '(max-width:720px)')['font-size'], '13px');
+  assert.equal(readingStyle('.prose-shiro .highlight pre', '(max-width:360px)')['font-size'], '12px');
+  assert.equal(readingStyle('.code-tools').position, 'sticky');
   assert.equal(readingStyle('.prose-shiro .highlight table')['table-layout'], undefined);
   const print = readingStyle('html.dark .prose-shiro', 'print');
   assert.equal(print['--prose-body'], '#1e293b');
@@ -372,7 +374,13 @@ test('完整 Hexo 文章管线保留标题、强调和语法 token，代码复�
   window.eval('initializeArticleTools()');
   assert.equal(doc.querySelectorAll('.highlight-scroll').length, 4);
   assert.equal(doc.querySelectorAll('.copy-btn').length, 4);
-  assert.equal(doc.querySelectorAll('.code-lang').length, 3);
+  assert.equal(doc.querySelectorAll('.code-tools .code-lang').length, 4);
+  assert.equal(doc.querySelectorAll('.code-tools .copy-btn').length, 4);
+  assert.ok([...doc.querySelectorAll('.code-lang')].some(label => label.textContent === 'Plain text'));
+  const wrap = doc.querySelector('.highlight.javascript .code-wrap');
+  wrap.click();
+  assert.equal(wrap.getAttribute('aria-pressed'), 'true');
+  assert.ok(wrap.closest('.highlight').classList.contains('is-wrapped'));
   assert.equal(doc.querySelector('.highlight.javascript .code-lang').textContent, 'JavaScript');
   assert.equal(doc.querySelector('.highlight .gutter').getAttribute('aria-hidden'), 'true');
   const scroll = doc.querySelector('.highlight-scroll');

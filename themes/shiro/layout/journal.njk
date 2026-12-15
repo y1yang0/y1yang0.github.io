@@ -3,12 +3,17 @@
 {% block content %}
 {% set country = travel_country(page) %}
 <article class="content-article standalone-page travel-article">
-    <header class="article-header">
-        <nav class="travel-country-tabs" aria-label="旅行国家"><h1>
+    <header class="section-intro travel-heading">
+        {% set summary = travel_album_summary(page) %}
+        <div class="travel-title">
+            <h1>Journal</h1>
+            <p class="travel-album-summary" lang="zh-CN">{{ summary.places }} {{ '个地区' if country.mapLevel == 'province' else '座城市' }} <span>·</span> {{ summary.photos }} 张照片</p>
+        </div>
+        <nav class="travel-country-tabs" aria-label="Country">
             {% for destination in travel_countries() %}
-            {% if not loop.first %}<span aria-hidden="true"> / </span>{% endif %}<a href="{{ url_for(destination.route) }}"{% if country.code == destination.code %} aria-current="page"{% endif %}>{{ country_mark(destination.mark) }}<span>{{ destination.label }}</span></a>
+            <a href="{{ url_for(destination.route) }}"{% if country.code == destination.code %} aria-current="page"{% endif %}>{{ country_mark(destination.mark) }}<span>{{ destination.label }}</span></a>
             {% endfor %}
-        </h1></nav>
+        </nav>
     </header>
     {% include "_partial/components/travel-journal.njk" %}
 </article>

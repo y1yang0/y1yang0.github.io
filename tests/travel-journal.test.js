@@ -150,10 +150,83 @@ function renderSketchMap(code, dataOverride) {
   return {
     data, photoPlace, notePlace,
     markup: helpers.travel_map_markup.call(context),
+    summary: helpers.travel_album_summary.call(context),
+    covers: helpers.travel_album_index.call(context, page, ['two.jpg']),
+    cityButtons: helpers.travel_album_cities.call(context),
     payload: JSON.parse(helpers.travel_map_payload.call(context)),
     stats: JSON.parse(helpers.travel_journal_payload.call(context)).stats.byPlace
   };
 }
+
+test('旅行索引按地图层级汇总地点和照片，保留只有文字的相册', async () => {
+  const { createAlbum } = await import('../themes/shiro/source/js/travel/album.mjs');
+  for (const { code } of countries) {
+    const { summary, cityButtons, stats, payload, covers } = renderSketchMap(code);
+    assert.equal(covers.length, 2);
+    assert.equal(covers[0].cover, '/images/travel/two.jpg');
+    assert.equal(covers[1].cover, '');
+    assert.equal(summary.places, 2);
+    assert.equal(summary.photos, 2);
+    const dom = new JSDOM(`<section data-map-level="${countryFor({ travel_country: code }).mapLevel}"><nav id="travelAlbumCities">${cityButtons}</nav></section>`);
+    const initialDocument = global.document;
+    try {
+      global.document = dom.window.document;
+      const root = dom.window.document.querySelector('section');
+      const buttons = root.querySelector('nav');
+      const initial = buttons.innerHTML;
+      assert.deepEqual([...buttons.querySelectorAll('.travel-album-count')].map(node => node.textContent), ['2', '0']);
+      createAlbum({ root, places: payload.places, stats });
+      assert.equal(buttons.innerHTML, initial);
+    } finally {
+      global.document = initialDocument;
+      dom.window.close();
+    }
+  }
+});
+
+test('相册检索支持省份和景点，封面、跳转目标和返回状态跟随匹配结果', async t => {
+  const { createDirectory } = await import('../themes/shiro/source/js/travel/directory.mjs');
+  const dom = new JSDOM(`<section data-mode="photos">
+    <input id="travelSearch"><div class="travel-modes"><button data-mode="photos"></button><button data-mode="map"></button></div>
+    <div class="travel-covers">
+      <a data-album="a" href="#city=a"><img src="/lake.webp"><span class="travel-cover-label"><span>浙江省</span></span><span class="travel-match"></span></a>
+      <a data-album="b" href="#city=b"><span class="travel-cover-label"></span><span class="travel-match"></span></a>
+    </div>
+    <p id="travelNoMatch"><button></button></p><p id="travelStatus"></p><button id="travelAllCities"><span></span></button>
+  </section>`);
+  t.after(() => dom.window.close());
+  const root = dom.window.document.querySelector('section');
+  const search = root.querySelector('input');
+  const query = value => { search.value = value; search.dispatchEvent(new dom.window.Event('input')); };
+  const cover = root.querySelector('img');
+  const albums = {
+    a: { name: '杭州市', entries: [{ title: '西湖' }, { title: '太子尖', photos: [{ caption: '日落', preview: '/sunset.webp' }] }] },
+    b: { name: '上海市', entries: [{ title: '外滩' }] }
+  };
+  const opened = [];
+  const directory = createDirectory({ root, albums, onSelect: (id, { stop }) => opened.push([id, stop]), onMap() {} });
+  query(' 浙江 ');
+  assert.equal(root.querySelectorAll('a:not([hidden])').length, 1);
+  assert.equal(cover.getAttribute('src'), '/lake.webp');
+  query('太子尖');
+  assert.equal(cover.getAttribute('src'), '/sunset.webp');
+  search.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter' }));
+  assert.deepEqual(opened, [['a', 1]]);
+  query('日落');
+  assert.equal(root.querySelector('.travel-match').textContent, '太子尖');
+  const saved = directory.snapshot();
+  query('无匹配');
+  assert.equal(root.querySelector('#travelNoMatch').hidden, false);
+  root.querySelector('#travelNoMatch button').click();
+  assert.equal(cover.getAttribute('src'), '/lake.webp');
+  assert.equal(root.querySelectorAll('a:not([hidden])').length, 2);
+  root.querySelector('button[data-mode=map]').click();
+  assert.equal(root.dataset.mode, 'map');
+  directory.restore(saved);
+  assert.equal(root.dataset.mode, 'photos');
+  assert.equal(search.value, '日落');
+  assert.equal(cover.getAttribute('src'), '/sunset.webp');
+});
 
 test('中日地图双轮廓和淡排线不改变地理路径、照片权重或零照片底色', () => {
   for (const code of ['china', 'japan']) {
@@ -223,7 +296,9 @@ test('旅行模块适配 Shiro 纸张风格，保留小地名可读性与地图�
   assert.match(rule('.travel-photo figcaption'), /font:13px\/1\.7 var\(--hand\)/);
   assert.match(rule('.travel-photo img'), /border-radius:4px[^]*border:1px solid var\(--line\)/);
   assert.match(rule('.travel-map-tools button'), /border:1px solid var\(--line\)/);
-  assert.match(rule('.travel-photo-viewer img'), /border-radius:3px/);
+  const viewer = fs.readFileSync(path.join(__dirname, '../themes/shiro/source/css/photo-viewer.css'), 'utf8');
+  assert.match(viewer, /\.travel-photo-viewer img\s*\{[^}]*object-fit:contain/);
+  assert.doesNotMatch(css, /\.travel-photo-viewer\b/);
 });
 
 test('城市相册的普通照片在桌面与手机端保持两列，照片保留原始比例', () => {

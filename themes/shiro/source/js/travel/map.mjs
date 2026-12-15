@@ -66,7 +66,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
     // 低于该倍数时省份标签按全国视图排布（可带引线避让），与城市名阈值相互独立。
     const nationalZoom = 2.5;
     function renderMarkers() {
-        if (!markers) return;
+        if (!markers || root.dataset.mode === 'photos' || root.dataset.view === 'album') return;
         const matrix = svg.getScreenCTM();
         const scale = matrix ? Math.max(.01, Math.hypot(matrix.a, matrix.b)) : 1;
         // 重描轮廓的错位保持屏幕像素大小，不随地图放大而拉开。
@@ -78,7 +78,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         const pattern = canvas.querySelector('#travelMapHatching');
         if (pattern) pattern.setAttribute('patternTransform', `scale(${1 / scale})`);
         markers.replaceChildren();
-        const selected = mode === 'album' ? placeById.get(selectedId) : null;
+        const selected = placeById.get(selectedId);
         const markerIds = new Set(provinceLevel ? [] : heartPlaceIds);
         const visible = [...markerIds].map(id => placeById.get(id)).filter(Boolean);
         if (selected && !heartPlaceIds.has(selected.id)) visible.push(selected);
@@ -167,7 +167,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
     function renderProvinceLabels(scale) {
         if (!provinceLabels) return;
         provinceLabels.replaceChildren();
-        const selected = mode === 'album' ? placeById.get(selectedId) : null;
+        const selected = placeById.get(selectedId);
         const national = initialBox[2] / view[2] < nationalZoom;
         const fontSize = national && scale < .45 ? 9 : 11;
         const provinceName = name => text(name).replace(country === 'japan' ? /(?:都|府|县)$/u : /(?:维吾尔自治区|壮族自治区|回族自治区|自治区|特别行政区|省|市)$/u, '');
@@ -603,21 +603,26 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         }
         const id = pendingMapCity || event.target.closest('[data-city-id]')?.dataset.cityId;
         pendingMapCity = '';
-        if (id) onSelect(id, {scroll: true});
+        if (id && hasRecord(id)) onSelect(id, {scroll: true, focus: true});
     });
     svg.addEventListener('keydown', event => {
         if (event.key === '+' || event.key === '=') { event.preventDefault(); zoomBy(1.5); return; }
         if (event.key === '-') { event.preventDefault(); zoomBy(1 / 1.5); return; }
         if (event.key === '0') { event.preventDefault(); cancelViewAnimation(); view = [...initialBox]; applyView(); return; }
         const direction = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
-        if (!direction || !mapReady) return;
+        const activate = event.key === 'Enter' || event.key === ' ';
+        if ((!direction && !activate) || !mapReady) return;
         event.preventDefault();
-        const current = placeById.get(selectedId || defaultPlace) || places.find(city => hasRecord(city.id)) || places[0];
+        const current = placeById.get(selectedId) || placeById.get(defaultPlace) || places.find(city => hasRecord(city.id));
         if (!current?.center) return;
+        if (activate) {
+            if (hasRecord(current.id)) onSelect(current.id, {scroll: true, focus: true});
+            return;
+        }
         let nearest;
         let distance = Infinity;
         places.forEach(city => {
-            if (city.id === selectedId || !city.center) return;
+            if (!hasRecord(city.id) || city.id === current.id || !city.center) return;
             const dx = city.center[0] - current.center[0];
             const dy = city.center[1] - current.center[1];
             const forward = dx * direction[0] + dy * direction[1];
@@ -626,7 +631,12 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
             const score = Math.hypot(dx, dy) + lateral * 1.5;
             if (score < distance) { distance = score; nearest = city; }
         });
-        if (nearest) onSelect(nearest.id, {historyMode: selectedId ? 'replace' : 'push'});
+        if (!nearest) return;
+        selectedId = nearest.id;
+        paths.forEach((items, id) => items.forEach(path => path.classList.toggle('is-selected', id === selectedId)));
+        renderMarkers();
+        const live = root.querySelector('#travelStatus');
+        if (live) live.textContent = cityDescription(nearest) + '，按回车打开相册。';
     });
 
     function setMapStatus(message) {

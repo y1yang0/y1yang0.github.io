@@ -2,18 +2,18 @@ async function initializeJournal() {
     const root = document.getElementById('travelJournal');
     if (!root) return;
     const revision = new URL(import.meta.url).search;
-    const [albumModule, mapModule, viewerModule, navigationModule, loadingModule] = await Promise.all([
+    const [albumModule, mapModule, viewerModule, navigationModule, directoryModule, loadingModule] = await Promise.all([
         import(new URL(`./travel/album.mjs${revision}`, import.meta.url)),
         import(new URL(`./travel/map.mjs${revision}`, import.meta.url)),
         import(new URL(`./travel/photo-viewer.mjs${revision}`, import.meta.url)),
         import(new URL(`./travel/navigation.mjs${revision}`, import.meta.url)),
+        import(new URL(`./travel/directory.mjs${revision}`, import.meta.url)),
         import(new URL(`./image-loading.mjs${revision}`, import.meta.url))
     ]);
     const imageLoader = loadingModule.createImageLoader();
     window.addEventListener('pagehide', event => { if (!event.persisted) imageLoader.dispose(); });
     const live = root.querySelector('#travelStatus');
     const provinceLevel = root.dataset.mapLevel === 'province';
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
     let journal = {};
     try {
@@ -36,9 +36,24 @@ async function initializeJournal() {
     let navigation;
     let navigationStarted = false;
     let renderedPlace = '';
+    let pendingStop = -1;
+    function openAlbum(id, {stop = -1, ...options} = {}) {
+        if (root.dataset.view === 'atlas') {
+            const travelIndex = {...directory.snapshot(), id, top: window.scrollY};
+            history.replaceState({...history.state, travelIndex}, '', location.href);
+        }
+        pendingStop = stop;
+        navigation.select(id, options);
+        pendingStop = -1;
+    }
+    const directory = directoryModule.createDirectory({
+        root, albums, onSelect: openAlbum,
+        onMap: () => map.showAtlas(navigation.atlasView)
+    });
+    const stops = directoryModule.createStops({root, onSelect: openAlbum});
     const map = mapModule.createMap({
         root, stats, defaultPlace: journal.defaultPlace,
-        onSelect: (id, options) => navigation.select(id, options),
+        onSelect: openAlbum,
         onViewChange: view => navigation?.setAtlasView(view),
         onReady: places => {
             album.setPlaces(places);
@@ -52,7 +67,7 @@ async function initializeJournal() {
     const album = albumModule.createAlbum({
         root, albums, stats: stats || {}, available: recordsAvailable, places: [...fallbackPlaces.values()],
         imageLoader, formatFileSize: loadingModule.formatFileSize,
-        onSelect: (id, options) => navigation.select(id, options),
+        onSelect: openAlbum,
         onOpenPhoto: (index, trigger, options) => viewer.open(index, trigger, options)
     });
     const viewer = viewerModule.createPhotoViewer({
@@ -73,12 +88,9 @@ async function initializeJournal() {
         if (navigationStarted) navigation.restore({force: true, refreshMap: true, preserveScroll: true});
         else { navigationStarted = true; navigation.start(); }
     }
-    function scrollToMap() {
-        root.querySelector('.travel-atlas-layout').scrollIntoView({
-            behavior: reducedMotion ? 'instant' : 'smooth', block: 'start'
-        });
-    }
-    function renderRoute(route, {previousRoute, atlasView, refreshMap = false, scroll = false, focus = false} = {}) {
+    function renderRoute(route, {atlasView, scroll = false, focus = false} = {}) {
+        const origin = history.state?.travelIndex;
+        directory.restore(origin);
         if (!route.place) {
             root.dataset.view = 'atlas';
             viewer.close();
@@ -86,25 +98,20 @@ async function initializeJournal() {
             album.hide();
             renderedPlace = '';
             map.showAtlas(atlasView);
-            root.querySelector('#travelAllCities').hidden = true;
-            live.textContent = recordsAvailable
-                ? (provinceLevel ? '全国旅行地图，选择一个地区查看相册。' : '全国旅行地图，选择一座城市查看相册。')
-                : recordsUnavailable;
-            if (scroll) scrollToMap();
-            if (focus) map.focus();
+            live.textContent = recordsAvailable ? `已返回${root.dataset.mode === 'map' ? '旅行地图' : '全部相册'}。` : recordsUnavailable;
+            if (scroll) window.scrollTo({top: origin?.top || 0, behavior: 'instant'});
+            if (focus) directory.focus(origin?.id);
             return;
         }
         const place = map.getPlace(route.place) || fallbackPlaces.get(route.place);
         if (!place) return;
-        const enteringAlbum = !previousRoute?.place;
         root.dataset.view = 'album';
-        root.querySelector('#travelAllCities').hidden = false;
         if (renderedPlace !== route.place) {
             viewer.close();
             viewer.setPhotos(album.render(place));
+            stops.update(route.place);
             renderedPlace = route.place;
         }
-        if (enteringAlbum || previousRoute?.place !== route.place || refreshMap) map.select(route.place, {animate: scroll});
         const index = route.photo ? album.photos.findIndex(photo => navigationModule.photoKey(photo.src, location.href) === route.photo) : -1;
         if (index >= 0) {
             if (!viewer.isOpen || viewer.index !== index) viewer.open(index, album.photos[index].button);
@@ -114,10 +121,8 @@ async function initializeJournal() {
             ? `已选择${place.name}，${summary?.recorded ? `${summary.photos} 张照片` : '还没有旅行记录'}。`
             : `已选择${place.name}。${recordsUnavailable}`;
         if (scroll) {
-            const target = root.querySelector('.travel-atlas-layout');
-            const top = target.getBoundingClientRect().top;
-            const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
-            if (enteringAlbum || top < headerBottom || top > window.innerHeight * .65) scrollToMap();
+            if (pendingStop >= 0) stops.jump(pendingStop);
+            else root.querySelector('#travelDetails').scrollIntoView({behavior: 'instant', block: 'start'});
         }
         if (focus) album.heading.focus({preventScroll: true});
     }

@@ -1,19 +1,45 @@
 {% import "_macro/ui.njk" as ui %}
 <header class="site-header">
-    <div class="site-brand">
-        <h1 class="site-title"><a href="{{ url_for('/') }}">{{ config.title | default('白夜書簡', true) }}</a></h1>
-        <button id="themeToggle" class="theme-toggle" type="button" aria-label="当前主题：暖；点击切换为黑" title="当前主题：暖；点击切换为黑">
-            {{ ui.seal(theme.site.seal_text | default('𓄃', true)) }}
-        </button>
-    </div>
-    {% if config.subtitle %}<p class="site-subtitle">{{ config.subtitle }}</p>{% endif %}
     <div class="site-shell header-inner">
         <nav class="site-nav" aria-label="Main navigation">
             {% for item in theme.menu %}
-            <a href="{{ url_for(item.url) }}" {% if item.target %}target="{{ item.target }}" rel="noopener noreferrer"{% endif %}{% if (item.url == '/' and is_home() and not page.travel_journal) or (item.section == 'journal' and page.travel_journal) or (item.url == '/archives' and is_archive()) or (item.url == '/about' and page.path == 'about/index.html') or (item.url == '/categories' and (is_category() or page.path == 'categories/index.html')) %} aria-current="page"{% endif %}>{{ item.name }}{% if item.target == '_blank' %}<span class="external-arrow" aria-hidden="true"> ↗</span>{% endif %}</a>
+            {% set current = (item.url == '/' and is_home() and not page.travel_journal)
+                or (item.section == 'journal' and page.travel_journal)
+                or (item.url == '/archives' and (is_archive() or is_category() or is_tag() or page.path == 'categories/index.html'))
+                or (item.url == '/about' and page.path == 'about/index.html')
+                or (item.url == '/categories' and (is_category() or page.path == 'categories/index.html')) %}
+            <a href="{{ url_for(item.url) }}"{% if item.target %} target="{{ item.target }}" rel="noopener noreferrer"{% endif %}{% if current %} aria-current="page"{% endif %}>{{ item.name }}{% if item.target == '_blank' %}<span class="external-arrow" aria-hidden="true"> ↗</span>{% endif %}</a>
             {% endfor %}
             {% if theme.site.rss.enabled %}<a href="{{ url_for(theme.site.rss.path) }}">RSS</a>{% endif %}
         </nav>
+        <div class="header-actions">
+            <button id="openSearch" type="button" aria-label="Search posts" title="Search posts (⌘ / Ctrl + K)" aria-keyshortcuts="Control+K Meta+K" hidden>
+                <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+            </button>
+            <a class="github-link" href="https://github.com/y1yang0" aria-label="Yi Yang on GitHub" title="GitHub">
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none"><path d="M12 .7a11.6 11.6 0 0 0-3.66 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.35-1.3-1.71-1.3-1.71-1.06-.73.08-.72.08-.72 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.75 0-1.27.45-2.31 1.2-3.12-.12-.29-.52-1.48.12-3.08 0 0 .98-.31 3.2 1.19A11.3 11.3 0 0 1 12 6.25c.99 0 1.98.13 2.91.39 2.22-1.5 3.2-1.19 3.2-1.19.64 1.6.24 2.79.12 3.08a4.5 4.5 0 0 1 1.2 3.12c0 4.47-2.72 5.45-5.31 5.74.42.36.79 1.07.79 2.15v3.2c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
+            </a>
+            <button id="themeShortcut" type="button" aria-label="Change reading theme" title="Change reading theme">
+                <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="moon" d="M20.8 14.2A9 9 0 0 1 9.8 3.1a9.1 9.1 0 1 0 11 11.1Z"/>
+                    <g class="sun"><circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+                    <g class="half"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></g>
+                </svg>
+            </button>
+        </div>
+    </div>
+    <div class="site-brand">
+        {% if cover %}<img class="lake-art" src="{{ journal_asset('art/lake.webp') }}" alt="" width="2172" height="724" fetchpriority="high">{% endif %}
+        <div class="signature" lang="zh-Hant">
+            {% if cover %}<h1 class="site-title">{% else %}<div class="site-title">{% endif %}<a href="{{ url_for('/') }}">{{ config.title | default('白夜書簡', true) }}</a>{% if cover %}</h1>{% else %}</div>{% endif %}
+            <button id="themeToggle" class="theme-toggle" type="button" aria-label="当前主题：暖；点击切换为黑" title="当前主题：暖；点击切换为黑">
+                {{ ui.seal(theme.site.seal_text | default('𓄃', true)) }}
+            </button>
+        </div>
+        <div class="byline">
+            {% if config.subtitle %}<span class="site-subtitle">{{ config.subtitle }}</span>{% endif %}
+            {% if cover and theme.journal.motto %}<span class="shiro-note" lang="zh-CN">{{ theme.journal.motto }}</span>{% endif %}
+        </div>
     </div>
     {% if is_post() %}<div class="reading-progress" aria-hidden="true"><div id="readingProgress"></div></div>{% endif %}
 </header>

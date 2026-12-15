@@ -5,19 +5,23 @@ function defaultFormatFileSize(bytes) {
     return `${(bytes / 1024 ** unit).toLocaleString('en', {maximumFractionDigits: unit ? 1 : 0})}${units[unit]}`;
 }
 
-export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = defaultFormatFileSize,
+export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = defaultFormatFileSize, clickToZoom = false,
     onChange = () => {}, onClose = () => {}, focusFallback = null}) {
     const viewer = dialog;
     const viewerImage = viewer.querySelector('#travelViewerImage');
+    const viewerPreview = viewer.querySelector('#travelViewerPreview');
+    const viewerPlace = viewer.querySelector('#travelViewerPlace');
     const viewerCaption = viewer.querySelector('#travelViewerCaption');
     const viewerCounter = viewer.querySelector('#travelViewerCounter');
     const viewerStatus = viewer.querySelector('#travelViewerStatus');
     const viewerRetry = viewer.querySelector('#travelViewerRetry');
     const viewerReset = viewer.querySelector('#travelViewerReset');
+    const viewerClose = viewer.querySelector('[data-close-photo]');
     const viewerStage = viewer.querySelector('#travelViewerStage');
     const photoLens = viewer.querySelector('#travelPhotoLens');
     const photoMagnifier = viewer.querySelector('#travelPhotoMagnifier');
     const photoContext = photoMagnifier?.getContext('2d');
+    const lensToggle = viewer.querySelector('#travelViewerLensToggle');
     const mouseMagnifier = window.matchMedia('(any-hover: hover) and (any-pointer: fine)');
     const text = value => typeof value === 'string' ? value : '';
     let gallery = [];
@@ -32,6 +36,8 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
     let viewerFileSize = null;
     let viewerLoadProgress = null;
     let photoZoom = 1;
+    let lensEnabled = false;
+    let lensPoint = null;
     let photoPan = {x: 0, y: 0};
     const photoTouches = new Map();
     let photoGesture = null;
@@ -61,16 +67,26 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         viewerCaption.append(viewerFileMeta);
         updateViewerMeta({sizeBytes: photo.sizeBytes || 0, progress: ''});
     }
-    function cancelViewerLoad() {
+    function cancelViewerLoad(keepPreview = false) {
+        // Hiding the focused control would otherwise send keyboard input back to the page.
+        const focused = viewer.ownerDocument.activeElement;
+        if (viewer.open && focused && (focused === viewerRetry || focused === lensToggle)) {
+            viewerClose.focus({preventScroll: true});
+        }
         viewerRequest += 1;
         viewerOriginalSrc = '';
         viewerLoadSrc = '';
         viewerImage.removeAttribute('src');
+        if (viewerPreview && !keepPreview) {
+            viewerPreview.hidden = true;
+            viewerPreview.removeAttribute('src');
+        }
         viewerLease?.release();
         viewerLease = null;
         updateViewerMeta({progress: ''});
         if (viewerRetry) viewerRetry.hidden = true;
-        hidePhotoLens();
+        setLensEnabled(false);
+        if (lensToggle) lensToggle.disabled = true;
         resetPhotoTransform();
     }
     function showViewerError(request) {
@@ -83,7 +99,7 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         viewerLease?.release();
         viewerLease = null;
         viewerImage.setAttribute('aria-busy', 'false');
-        viewerStatus.textContent = '照片暂时无法载入，请稍后重试。';
+        viewerStatus.textContent = '原图暂时无法载入';
         updateViewerMeta({progress: ''});
         if (viewerRetry) viewerRetry.hidden = false;
     }
@@ -100,9 +116,11 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         if (request !== viewerRequest || !viewer.open || !viewerImage.complete
             || !viewerImage.naturalWidth || viewerImage.currentSrc !== src) return;
         viewerImage.hidden = false;
+        if (viewerPreview) viewerPreview.hidden = true;
         viewerImage.setAttribute('aria-busy', 'false');
         viewerStatus.textContent = '';
         viewerOriginalSrc = src;
+        if (lensToggle) lensToggle.disabled = false;
         updateViewerMeta({progress: ''});
         if (viewerRetry) viewerRetry.hidden = true;
         const photo = gallery[viewerIndex];
@@ -112,15 +130,24 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
     }
     function viewerPhoto(index, {retry = false} = {}) {
         if (!gallery.length) return;
-        cancelViewerLoad();
+        const next = (index + gallery.length) % gallery.length;
+        const photo = gallery[next];
+        // A retry should keep the visible preview in place while reloading the original.
+        const keepPreview = retry && viewerPreview && !viewerPreview.hidden && viewerIndex === next;
+        cancelViewerLoad(keepPreview);
         const request = viewerRequest;
-        viewerIndex = (index + gallery.length) % gallery.length;
-        const photo = gallery[viewerIndex];
+        viewerIndex = next;
+        if (viewerPreview && photo.preview && !keepPreview) viewerPreview.src = photo.preview;
+        if (viewerPlace) {
+            viewerPlace.textContent = text(photo.placeTitle);
+            viewerPlace.title = viewerPlace.textContent;
+        }
         viewerImage.alt = photo.alt;
         viewerImage.setAttribute('aria-busy', 'true');
         viewerImage.hidden = true;
         viewerStatus.textContent = '高清原图加载中…';
         setViewerCaption(photo);
+        viewerCaption.scrollTop = 0;
         viewerCounter.textContent = `${viewerIndex + 1} / ${gallery.length}`;
         viewer.querySelectorAll('[data-prev-photo],[data-next-photo]').forEach(button => { button.disabled = gallery.length < 2; });
         if (imageLoader) {
@@ -152,9 +179,9 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
                 showViewerError(request);
             }
         } else {
-            viewerLoadSrc = photo.src;
+            viewerLoadSrc = new URL(photo.src, viewer.ownerDocument.baseURI).href;
             if (retry) {
-                const retried = new URL(photo.src, window.location.href);
+                const retried = new URL(viewerLoadSrc);
                 retried.searchParams.set('_journal_retry', `${Date.now()}-${request}`);
                 viewerLoadSrc = retried.href;
             }
@@ -169,15 +196,35 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         if (!viewer.open) viewer.showModal();
         viewerPhoto(index, options);
     }
-    viewer?.querySelector('[data-close-photo]')?.addEventListener('click', () => viewer.close());
+    viewerClose?.addEventListener('click', () => viewer.close());
     viewer?.querySelector('[data-prev-photo]')?.addEventListener('click', () => viewerPhoto(viewerIndex - 1));
     viewer?.querySelector('[data-next-photo]')?.addEventListener('click', () => viewerPhoto(viewerIndex + 1));
     viewerRetry?.addEventListener('click', () => viewerPhoto(viewerIndex, {retry: true}));
     viewerReset?.addEventListener('click', resetPhotoTransform);
+    viewerPreview?.addEventListener('load', () => {
+        if (viewer.open && viewerImage.hidden && viewerPreview.naturalWidth) viewerPreview.hidden = false;
+    });
+    lensToggle?.addEventListener('click', () => setLensEnabled(!lensEnabled));
+    function updateLensAvailability() {
+        if (!lensToggle) return;
+        lensToggle.hidden = !photoContext || !mouseMagnifier.matches;
+        if (lensToggle.hidden) setLensEnabled(false);
+    }
+    updateLensAvailability();
+    mouseMagnifier.addEventListener('change', updateLensAvailability);
     viewer?.addEventListener('keydown', event => {
+        if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+        if (lensEnabled && lensPoint && event.key.startsWith('Arrow')) {
+            event.preventDefault();
+            const step = event.shiftKey ? 60 : 20;
+            const {x, y} = lensPoint;
+            drawPhotoLens(x + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0),
+                y + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0));
+            return;
+        }
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
             event.preventDefault();
-            viewerPhoto(viewerIndex + (event.key === 'ArrowLeft' ? -1 : 1));
+            if (gallery.length > 1) viewerPhoto(viewerIndex + (event.key === 'ArrowLeft' ? -1 : 1));
         }
     });
     viewer?.addEventListener('click', event => {
@@ -210,7 +257,10 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         photoPan = {x: 0, y: 0};
         if (viewerImage) viewerImage.style.transform = '';
         viewer?.classList.remove('is-photo-zoomed');
-        if (viewerReset) viewerReset.hidden = true;
+        if (viewerReset) {
+            if (viewer.open && viewer.ownerDocument.activeElement === viewerReset) viewerClose.focus({preventScroll: true});
+            viewerReset.hidden = true;
+        }
     }
     function transformPhoto(scale, x, y) {
         photoZoom = Math.max(1, Math.min(5, scale));
@@ -239,13 +289,14 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
             photoTap = null;
         } else if (points.length) {
             const point = points[0];
-            photoGesture = {kind: 'single', start: {...point}, last: {...point}, time: performance.now(),
+            photoGesture = {kind: 'single', start: {...point}, time: performance.now(),
                 zoom: photoZoom, pan: {...photoPan}, blockSwipe};
         } else photoGesture = null;
     }
     viewerStage?.addEventListener('pointerdown', event => {
-        if (event.pointerType !== 'touch' || !viewer.open || !viewerOriginalSrc) return;
-        hidePhotoLens();
+        const mouse = clickToZoom && event.pointerType === 'mouse' && event.button === 0 && event.target === viewerImage;
+        if (!viewer.open || !(mouse || event.pointerType === 'touch')) return;
+        setLensEnabled(false);
         photoTouches.set(event.pointerId, {x: event.clientX, y: event.clientY});
         viewerStage.setPointerCapture(event.pointerId);
         startPhotoGesture(photoTouches.size > 1);
@@ -256,6 +307,7 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         const point = {x: event.clientX, y: event.clientY};
         photoTouches.set(event.pointerId, point);
         if (photoGesture.kind === 'pinch') {
+            if (!viewerOriginalSrc) return;
             const [a, b] = [...photoTouches.values()];
             if (!a || !b) return;
             const midpoint = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
@@ -267,11 +319,6 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         } else if (photoGesture.zoom > 1.01) {
             transformPhoto(photoGesture.zoom, photoGesture.pan.x + point.x - photoGesture.start.x,
                 photoGesture.pan.y + point.y - photoGesture.start.y);
-        } else {
-            const dx = point.x - photoGesture.start.x;
-            const dy = point.y - photoGesture.start.y;
-            if (Math.abs(dy) > Math.abs(dx)) viewer.scrollTop -= point.y - photoGesture.last.y;
-            photoGesture.last = point;
         }
     }, {passive: false});
     function endPhotoGesture(event) {
@@ -285,19 +332,22 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
             const dy = event.clientY - gesture.start.y;
             const elapsed = performance.now() - gesture.time;
             const threshold = Math.max(45, Math.min(85, viewerStage.clientWidth * .18));
-            if (gesture.zoom <= 1.01 && Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.25 && elapsed < 800) {
+            const mouse = event.pointerType === 'mouse';
+            if (!mouse && gallery.length > 1 && gesture.zoom <= 1.01 && Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.25 && elapsed < 800) {
                 photoTap = null;
                 viewerPhoto(viewerIndex + (dx < 0 ? 1 : -1));
-            } else if (Math.hypot(dx, dy) < 10 && elapsed < 350) {
+            } else if (viewerOriginalSrc && Math.hypot(dx, dy) < 10 && elapsed < 350) {
                 const now = performance.now();
-                if (photoTap && now - photoTap.time < 320 && Math.hypot(event.clientX - photoTap.x, event.clientY - photoTap.y) < 30) {
+                // Zoom once per mouse click or double-click, and on a double tap for touch.
+                const doubleTap = photoTap && now - photoTap.time < 320 && Math.hypot(event.clientX - photoTap.x, event.clientY - photoTap.y) < 30;
+                if (mouse ? !doubleTap : doubleTap) {
                     if (photoZoom > 1.01) resetPhotoTransform();
                     else {
                         const center = photoTouchCenter();
                         transformPhoto(2.5, (center.x - event.clientX) * 1.5, (center.y - event.clientY) * 1.5);
                     }
-                    photoTap = null;
-                } else photoTap = {x: event.clientX, y: event.clientY, time: now};
+                }
+                photoTap = doubleTap ? null : {x: event.clientX, y: event.clientY, time: now};
             } else photoTap = null;
         } else if (event.type === 'pointercancel') photoTap = null;
         if (photoTouches.size) startPhotoGesture(true);
@@ -309,31 +359,30 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         if (photoLens) photoLens.hidden = true;
         viewer?.classList.remove('is-photo-magnifying');
     }
-    function showPhotoLens(event) {
-        if (!photoLens || !photoContext || !viewer.open || !viewerOriginalSrc
-            || viewerImage.currentSrc !== viewerOriginalSrc || !viewerImage.complete
-            || !viewerImage.naturalWidth || event.pointerType !== 'mouse'
-            || !mouseMagnifier.matches || event.buttons || photoZoom > 1.01) {
-            hidePhotoLens();
-            return;
-        }
+    function setLensEnabled(enabled) {
+        lensEnabled = Boolean(enabled && viewerOriginalSrc && viewer.open && !lensToggle?.hidden);
+        lensToggle?.setAttribute('aria-pressed', String(lensEnabled));
+        if (!lensEnabled) { hidePhotoLens(); return; }
+        resetPhotoTransform();
         const bounds = viewerImage.getBoundingClientRect();
-        const style = getComputedStyle(viewerImage);
-        const paddingX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-        const paddingY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-        const contentWidth = viewerImage.clientWidth - paddingX;
-        const contentHeight = viewerImage.clientHeight - paddingY;
-        const scale = Math.min(contentWidth / viewerImage.naturalWidth, contentHeight / viewerImage.naturalHeight);
+        drawPhotoLens(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+    }
+    function drawPhotoLens(clientX, clientY) {
+        if (!lensEnabled || !photoLens || !photoContext || !viewerImage.naturalWidth) return;
+        const bounds = viewerImage.getBoundingClientRect();
+        const scale = Math.min(bounds.width / viewerImage.naturalWidth, bounds.height / viewerImage.naturalHeight);
         if (!scale) { hidePhotoLens(); return; }
         const width = viewerImage.naturalWidth * scale;
         const height = viewerImage.naturalHeight * scale;
-        const x = event.clientX - bounds.left - viewerImage.clientLeft - parseFloat(style.paddingLeft) - (contentWidth - width) / 2;
-        const y = event.clientY - bounds.top - viewerImage.clientTop - parseFloat(style.paddingTop) - (contentHeight - height) / 2;
-        if (x < 0 || y < 0 || x > width || y > height) { hidePhotoLens(); return; }
+        const left = bounds.left + (bounds.width - width) / 2;
+        const top = bounds.top + (bounds.height - height) / 2;
+        const x = Math.max(0, Math.min(width, clientX - left));
+        const y = Math.max(0, Math.min(height, clientY - top));
+        lensPoint = {x: left + x, y: top + y};
         const stageBounds = viewerStage.getBoundingClientRect();
         photoLens.hidden = false;
-        photoLens.style.left = `${event.clientX - stageBounds.left}px`;
-        photoLens.style.top = `${event.clientY - stageBounds.top}px`;
+        photoLens.style.left = `${lensPoint.x - stageBounds.left}px`;
+        photoLens.style.top = `${lensPoint.y - stageBounds.top}px`;
         const size = photoLens.clientWidth;
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
         const pixels = Math.round(size * ratio);
@@ -353,17 +402,16 @@ export function createPhotoViewer({dialog, imageLoader = null, formatFileSize = 
         }
         viewer.classList.add('is-photo-magnifying');
     }
-    viewerImage?.addEventListener('pointermove', showPhotoLens);
+    viewerImage?.addEventListener('pointermove', event => {
+        if (lensEnabled && event.pointerType === 'mouse' && !event.buttons) drawPhotoLens(event.clientX, event.clientY);
+    });
     viewerImage?.addEventListener('pointerleave', hidePhotoLens);
     viewerImage?.addEventListener('pointerdown', hidePhotoLens);
     viewer?.addEventListener('scroll', hidePhotoLens, {passive: true});
-    viewer?.addEventListener('keydown', hidePhotoLens);
     window.addEventListener('scroll', hidePhotoLens, {passive: true});
     window.addEventListener('resize', hidePhotoLens, {passive: true});
     window.addEventListener('resize', resetPhotoTransform, {passive: true});
     window.addEventListener('blur', hidePhotoLens);
-    mouseMagnifier.addEventListener('change', hidePhotoLens);
-    if (viewerImage) new ResizeObserver(hidePhotoLens).observe(viewerImage);
 
 
     return {
