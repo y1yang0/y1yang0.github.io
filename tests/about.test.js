@@ -36,6 +36,8 @@ test('About 分列显示每个项目与职务，支持附加 Markdown 正文', t
   projects.forEach((link, index) => {
     const { name, role } = about.profile.projects[index];
     assert.equal(link.textContent.trim().replace(/\s+/g, ' '), name + ' ' + role);
+    assert.equal(link.querySelector('.about-role').textContent, role);
+    assert.equal(link.querySelector('svg'), null);
   });
   assert.equal(article.querySelector('#aboutEmail').href, 'mailto:' + about.profile.email);
   assert.equal(article.querySelector('#copyEmail').hidden, true);

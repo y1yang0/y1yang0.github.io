@@ -3,10 +3,7 @@
 {% endmacro %}
 
 {% macro render_milestone(label) %}
-{% set kind = label | lower %}
-{% if kind == 'ai era' or kind == 'novel' %}
-<span class="milestone-badge">{{ label }}</span>
-{% else %}{{ label }}{% endif %}
+<span class="milestone-badge">{{ label | escape }}</span>
 {% endmacro %}
 
 {% macro render_list(posts) %}
@@ -34,7 +31,7 @@
     <div class="archive-title">
         {% if not filterable %}<a class="all-archives" href="{{ url_for('archives/') }}">← Archives</a>{% endif %}
         <h1 data-river-title>{{ title }}</h1>
-        <p data-river-count aria-live="polite">{% if selected %}{{ timeline.matched }} of {{ timeline.total }} posts{% else %}{{ summary }}{% endif %}</p>
+        <p class="visually-hidden" data-river-count aria-live="polite">{% if selected %}{{ timeline.matched }} of {{ timeline.total }} posts{% else %}{{ summary }}{% endif %}</p>
     </div>
     {% if filterable and timeline.first != timeline.last %}
     <label class="year-jump" hidden>

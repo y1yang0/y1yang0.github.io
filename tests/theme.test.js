@@ -462,18 +462,13 @@ test('归档按完整分类路径筛选并随浏览器历史恢复', async t => 
   assert.equal(doc.title, 'Archives · 楊易');
 });
 
-test('AI era 与 Novel 共用纯文字徽章，没有图标，其他里程碑保留原文', () => {
-  for (const [label, kind] of [['AI era', 'ai'], ['Novel', 'novel'], ['ai era', 'ai'], ['NOVEL', 'novel'],
-    ['COVID pandemic', null], ['自定义纪念日', null]]) {
+test('所有年份里程碑共用纯文字徽章，保留原文并转义自定义标签', () => {
+  for (const label of ['AI era', 'Novel', 'ai era', 'NOVEL', 'COVID pandemic', '自定义 <b>纪念日</b> & 回顾']) {
     const html = templates.renderString('{% from "_macro/archive.njk" import render_milestone %}{{ render_milestone(label) }}', { label });
     const dom = new JSDOM(html);
     try {
       const badge = dom.window.document.querySelector('.milestone-badge');
-      if (!kind) {
-        assert.equal(badge, null);
-        assert.equal(dom.window.document.body.textContent.trim(), label);
-        continue;
-      }
+      assert.ok(badge, label);
       assert.equal(badge.className, 'milestone-badge');
       assert.equal(badge.textContent, label);
       assert.equal(badge.children.length, 0);
@@ -493,11 +488,10 @@ test('时间线起始标记与配置里程碑共用徽章，传统列表的 AI �
     const dom = new JSDOM(html);
     try {
       const doc = dom.window.document;
-      assert.equal(doc.querySelectorAll('.milestone-badge').length, 2);
+      assert.equal(doc.querySelectorAll('.milestone-badge').length, 3);
       assert.ok(doc.querySelector('#y2026.is-era .milestone-badge'));
       assert.ok(doc.querySelector('#y2025 .milestone-badge'));
-      assert.equal(doc.querySelector('#y2020 small').textContent.trim(), 'COVID pandemic');
-      assert.equal(doc.querySelector('#y2020 .milestone-badge'), null);
+      assert.equal(doc.querySelector('#y2020 small .milestone-badge').textContent, 'COVID pandemic');
       assert.equal(doc.querySelector('#y2026').getAttribute('aria-labelledby'), 'river-2026');
     } finally { dom.window.close(); }
   }
@@ -511,6 +505,18 @@ test('时间线起始标记与配置里程碑共用徽章，传统列表的 AI �
     assert.ok(dom.window.document.querySelector('.archive-era-note .milestone-badge'));
     assert.equal(dom.window.document.querySelector('.archive-entry h3>a').getAttribute('href'), '/example/');
   } finally { dom.window.close(); }
+});
+
+test('页脚版权从 2018 年延续到构建当年', () => {
+  const html = templates.render('_partial/common/footer.njk', {
+    config: { author: 'Yi Yang' },
+    date: (value, format) => {
+      assert.equal(value, null);
+      assert.equal(format, 'YYYY');
+      return '2032';
+    }
+  });
+  assert.equal(JSDOM.fragment(html).querySelector('.site-footer p').textContent, '© 2018–2032 Yi Yang');
 });
 
 test('徽章统一红色文字、细边框与浅底色，没有图案和渐变阴影，保留移动端和打印适配', () => {
@@ -595,9 +601,12 @@ test('Hexo 实际渲染：首页、归档、文章、About 和两国 Journal 均
       assert.ok(doc.querySelector('script[src^="/js/main.js?v="]'), route);
       assert.equal(doc.querySelector('.journal-hero'), null, route);
       if (route === 'archives/index.html' || route === 'categories/Compiler/index.html') {
+        const count = doc.querySelector('.visually-hidden[data-river-count][aria-live="polite"]');
+        assert.ok(count?.textContent.includes('posts'), route);
         assert.ok(doc.querySelector('#y2026 .milestone-badge'), route);
         assert.ok(doc.querySelector('#y2025 .milestone-badge'), route);
-        assert.equal(doc.querySelectorAll('.milestone-badge').length, 2, route);
+        assert.equal(doc.querySelector('#y2020 .milestone-badge').textContent, 'COVID pandemic', route);
+        assert.equal(doc.querySelectorAll('.milestone-badge').length, 3, route);
         for (const badge of doc.querySelectorAll('.milestone-badge')) {
           assert.equal(badge.className, 'milestone-badge', route);
           assert.equal(badge.children.length, 0, route);

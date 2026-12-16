@@ -9,8 +9,10 @@
 .about-page h2 {display:flex;align-items:center;gap:15px;margin-bottom:9px;}
 .about-page h2::after {content:'';height:1px;flex:1;background:var(--line);}
 .about-projects {padding:0;margin:0;list-style:none;}
-.about-projects a {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;min-height:44px;padding:6px 0;font:18px/1.4 var(--editorial);overflow-wrap:anywhere;}
-.about-role,.about-contact dt {font:13px/1.5 var(--sans);color:var(--muted);}
+.about-projects a {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:10px;min-height:44px;padding:6px 0;font:18px/1.4 var(--editorial);overflow-wrap:anywhere;}
+.about-projects a:is(:hover,:focus-visible)>:first-child {text-decoration:underline;text-decoration-color:var(--pen);text-decoration-thickness:1px;}
+.about-role {font:13px/1.5 var(--mono);color:var(--accent);background:color-mix(in srgb,currentColor 6%,transparent);padding:2px 6px;border-radius:4px;}
+.about-contact dt {font:13px/1.5 var(--sans);color:var(--muted);}
 .about-arrow {color:var(--muted);}
 .about-page a:is(:hover,:focus-visible) .about-arrow {color:var(--accent);}
 .about-contact {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:26px;margin:0;}
