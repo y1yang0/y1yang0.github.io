@@ -164,7 +164,9 @@ test('旅行索引按地图层级汇总地点和照片，保留只有文字的�
     const { summary, cityButtons, stats, payload, covers } = renderSketchMap(code);
     assert.equal(covers.length, 2);
     assert.equal(covers[0].cover, '/images/travel/two.jpg');
+    assert.equal(covers[0].thumbnail, covers[0].cover);
     assert.equal(covers[1].cover, '');
+    assert.equal(covers[1].thumbnail, '');
     assert.equal(summary.places, 2);
     assert.equal(summary.photos, 2);
     const dom = new JSDOM(`<section data-map-level="${countryFor({ travel_country: code }).mapLevel}"><nav id="travelAlbumCities">${cityButtons}</nav></section>`);
@@ -189,7 +191,11 @@ test('相册检索支持省份和景点，封面、跳转目标和返回状态�
   const dom = new JSDOM(`<section data-mode="photos">
     <input id="travelSearch"><div class="travel-modes"><button data-mode="photos"></button><button data-mode="map"></button></div>
     <div class="travel-covers">
-      <a data-album="a" href="#city=a"><img src="/lake.webp"><span class="travel-cover-label"><span>浙江省</span></span><span class="travel-match"></span></a>
+      <a data-album="a" href="#city=a">
+        <span class="travel-cover-frame"><img src="/lake.webp"></span>
+        <span class="travel-cover-label"><span>浙江省</span></span><img class="travel-cover-back" src="/back.webp" alt="">
+        <span class="travel-match"></span>
+      </a>
       <a data-album="b" href="#city=b"><span class="travel-cover-label"></span><span class="travel-match"></span></a>
     </div>
     <p id="travelNoMatch"><button></button></p><p id="travelStatus"></p><button id="travelAllCities"><span></span></button>
@@ -198,7 +204,7 @@ test('相册检索支持省份和景点，封面、跳转目标和返回状态�
   const root = dom.window.document.querySelector('section');
   const search = root.querySelector('input');
   const query = value => { search.value = value; search.dispatchEvent(new dom.window.Event('input')); };
-  const cover = root.querySelector('img');
+  const cover = root.querySelector('.travel-cover-frame img');
   const albums = {
     a: { name: '杭州市', entries: [{ title: '西湖' }, { title: '太子尖', photos: [{ caption: '日落', preview: '/sunset.webp' }] }] },
     b: { name: '上海市', entries: [{ title: '外滩' }] }
@@ -226,6 +232,7 @@ test('相册检索支持省份和景点，封面、跳转目标和返回状态�
   assert.equal(root.dataset.mode, 'photos');
   assert.equal(search.value, '日落');
   assert.equal(cover.getAttribute('src'), '/sunset.webp');
+  assert.equal(root.querySelector('.travel-cover-back').getAttribute('src'), '/back.webp');
 });
 
 test('中日地图双轮廓和淡排线不改变地理路径、照片权重或零照片底色', () => {
@@ -292,17 +299,22 @@ test('旅行模块适配 Shiro 纸张风格，保留小地名可读性与地图�
   const countryLine = rule('.travel-country-tabs a[aria-current=page]>span::after');
   assert.match(countryLine, /height:1px;background:var\(--accent\)/);
   assert.match(countryLine, /pointer-events:none/);
-  assert.doesNotMatch(css, /\.travel-photo-open::(?:before|after)|travel-photo-tilt|transform:rotate/);
+  assert.doesNotMatch(css, /\.travel-photo-open::(?:before|after)/);
   assert.match(rule('.travel-photo figcaption'), /font:13px\/1\.7 var\(--hand\)/);
-  assert.match(rule('.travel-photo img'), /border-radius:4px[^]*border:1px solid var\(--line\)/);
+  // 纸边放在照片和题注的外侧，避免压缩图片或影响混排测量。
+  assert.match(rule('.travel-photo::before'), /background:var\(--travel-print-paper\);box-shadow:var\(--travel-print-shadow\)/);
+  assert.match(rule('.travel-cover-back'), /pointer-events:none/);
   assert.match(rule('.travel-map-tools button'), /border:1px solid var\(--line\)/);
   const viewer = fs.readFileSync(path.join(__dirname, '../themes/shiro/source/css/photo-viewer.css'), 'utf8');
   assert.match(viewer, /\.travel-photo-viewer img\s*\{[^}]*object-fit:contain/);
   assert.doesNotMatch(css, /\.travel-photo-viewer\b/);
 });
 
-test('城市相册的普通照片在桌面与手机端保持两列，照片保留原始比例', () => {
+test('城市相册的普通照片在桌面与手机端保持两列，照片摆正并保留原始比例', () => {
   const css = fs.readFileSync(path.join(__dirname, '../themes/shiro/source/css/travel-journal.css'), 'utf8');
+  for (const [, styles] of css.matchAll(/\.travel-photo(?![\w-])[^{}]*\{([^}]*)\}/g)) {
+    assert.doesNotMatch(styles, /(?:^|;)\s*(?:rotate|translate|transform)\s*:/);
+  }
   const gridRules = [...css.matchAll(/(?:^|\n)\s*\.travel-photo-grid\s*\{([^}]*)\}/g)].map(match => match[1]);
   assert.ok(gridRules.length > 0);
   assert.match(gridRules[0], /display:grid;/);
@@ -352,7 +364,10 @@ async function sketchMapFixture(code) {
   const map = renderSketchMap(code, { viewBox: [0, 0, 200, 160], cities, provinces,
     outlinePath: 'M10 10L190 10L190 150L10 150Z' });
   const dom = new JSDOM(`<div id="root" data-country="${code}" data-map-level="${code === 'japan' ? 'province' : 'city'}">
-    <svg id="travelMap" viewBox="0 0 200 160"><g id="travelMapCanvas">${map.markup}</g></svg>
+    <div class="travel-map-stage">
+      <svg id="travelMap" viewBox="0 0 200 160"><g id="travelMapCanvas">${map.markup}</g></svg>
+      <button class="travel-stack" type="button"></button>
+    </div>
     <div id="travelMapStatus" hidden></div><button id="travelRetry"></button><div id="travelMapTooltip" hidden></div>
     <button data-travel-zoom="in"></button><button data-travel-zoom="out"></button><button data-travel-zoom="reset"></button>
     <script id="travelMapData" type="application/json">${JSON.stringify(map.payload)}</script></div>`);
@@ -363,6 +378,7 @@ async function sketchMapFixture(code) {
   global.cancelAnimationFrame = () => {};
   dom.window.matchMedia = query => ({ matches: true, addEventListener() {} });
   const svg = dom.window.document.querySelector('svg');
+  svg.getBoundingClientRect = () => ({ left: 20, top: 30, width: 200, height: 160, right: 220, bottom: 190 });
   Object.defineProperty(svg, 'viewBox', { get() {
     const [x, y, width, height] = svg.getAttribute('viewBox').split(' ').map(Number);
     return { baseVal: { x, y, width, height } };
@@ -395,6 +411,54 @@ async function sketchMapFixture(code) {
     Object.entries(previous).forEach(([key, value]) => { if (value === undefined) delete global[key]; else global[key] = value; });
   } };
 }
+
+test('地图双指缩放跟随指间中点，回缩恢复全国视图，抬手不会误点照片或城市', async t => {
+  const f = await sketchMapFixture('china');
+  t.after(() => f.dispose());
+  f.controller.initialize();
+  const { window } = f.dom;
+  const stack = window.document.querySelector('.travel-stack');
+  const city = f.svg.querySelector(`path[data-city-id="${f.photoPlace.id}"]`);
+  const view = () => f.svg.viewBox.baseVal;
+  const { left, top } = f.svg.getBoundingClientRect();
+  function touch(target, type, ...points) {
+    const event = new window.Event(type, { bubbles: true, cancelable: true });
+    event.touches = points.map(([x, y], identifier) => ({ identifier, clientX: left + x, clientY: top + y }));
+    target.dispatchEvent(event);
+    return event;
+  }
+  const tap = target => target.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  let opened = 0;
+  stack.addEventListener('click', () => opened++);
+
+  // 全国视图保留单指滚动。重合触点与中断手势不应污染下一次缩放。
+  const initial = view();
+  touch(city, 'touchstart', [80, 60]);
+  assert.equal(touch(city, 'touchmove', [80, 90]).defaultPrevented, false);
+  touch(city, 'touchend');
+  touch(city, 'touchstart', [80, 60], [80, 60]);
+  touch(city, 'touchcancel');
+  assert.deepEqual(view(), initial);
+
+  // 指距从 40 增至 80，地图上的 (80, 60) 跟随中点移动到屏幕内的 (100, 80)。
+  touch(stack, 'touchstart', [60, 60], [100, 60]);
+  assert.equal(touch(stack, 'touchmove', [60, 80], [140, 80]).defaultPrevented, true);
+  touch(stack, 'touchend', [60, 80]);
+  touch(stack, 'touchend');
+  assert.deepEqual(view(), { x: 30, y: 20, width: 100, height: 80 });
+  tap(stack);
+  assert.equal(opened, 0);
+  stack.click();
+  assert.equal(opened, 1, '键盘激活仍可用');
+
+  touch(city, 'touchstart', [60, 80], [140, 80]);
+  touch(city, 'touchmove', [105, 70], [135, 70]);
+  touch(city, 'touchend');
+  assert.deepEqual(view(), initial);
+  tap(city);
+  assert.deepEqual(f.selections, []);
+  assert.deepEqual(f.errors, []);
+});
 
 test('地图初始化、缩放和回图保留手画圈、爱心与零照片纹理规则', async () => {
   for (const code of ['china', 'japan']) {

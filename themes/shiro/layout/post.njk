@@ -7,6 +7,14 @@
 {% set has_sidenotes = 'class="sidenote"' in page.content %}
 <article class="content-article post-page{% if article_toc or has_sidenotes %} has-contents{% else %} no-contents{% endif %}{% if has_sidenotes %} has-sidenotes{% endif %}{% if page.typography == 'fiction' %} fiction{% endif %}">
     <header class="article-header">
+        {% if page.categories.length %}
+        <div class="article-topics">
+            {% for cat in page.categories.toArray() %}
+            {% if not loop.first %}<span aria-hidden="true">/</span>{% endif %}
+            <a href="{{ url_for(cat.path) }}">{{ cat.name }}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
         <h1>{{ page.title }}</h1>
         <div class="post-byline">
             {{ meta(page) }}
@@ -19,7 +27,8 @@
         {% if article_toc and not has_sidenotes %}
         <aside class="article-index">
             <div class="index-heading">
-                <p class="eyebrow">Contents</p>
+                <svg class="index-mark" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M2 1h12v16l-6-4-6 4Z"/></svg>
+                <h2>Contents</h2>
                 <span class="read-percent" aria-hidden="true"></span>
                 <button type="button" class="index-top" aria-label="Back to top" title="Back to top" hidden>
                     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>

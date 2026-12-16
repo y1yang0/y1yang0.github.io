@@ -1,7 +1,8 @@
-export function createMap({root, stats, defaultPlace, onSelect, onViewChange = () => {}, onReady = () => {}, onError = () => {}}) {
+export function createMap({root, stats, defaultPlace, photoMap, onSelect, onViewChange = () => {}, onReady = () => {}, onError = () => {}}) {
     const country = root.dataset.country || 'china';
     const provinceLevel = root.dataset.mapLevel === 'province';
     const svg = root.querySelector('#travelMap');
+    const stage = svg.closest('.travel-map-stage') || svg;
     const canvas = root.querySelector('#travelMapCanvas');
     const mapStatus = root.querySelector('#travelMapStatus');
     const retry = root.querySelector('#travelRetry');
@@ -49,6 +50,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
     let mode = 'atlas';
     let mapReady = false;
     let drag = null;
+    let gesture = null;
     let suppressClick = false;
     let pendingMapCity = '';
     let viewAnimation = 0;
@@ -95,7 +97,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
                 href: heartPlaceIds.has(city.id) ? '#travelMapHeart' : '#travelMapInkDot', transform,
                 class: heartPlaceIds.has(city.id) ? 'travel-map-heart' : 'travel-map-marker'
             }));
-            if (isSelected && !provinceLevel) {
+            if (isSelected && !provinceLevel && !photoMap) {
                 const alignLeft = cx > view[0] + view[2] * .8;
                 const label = svgNode('text', {x: cx + (alignLeft ? -13 : 13) / scale, y: cy + 4 / scale, 'class': `travel-map-label${hasRecord(city.id) ? ' is-recorded' : ''}`, 'text-anchor': alignLeft ? 'end' : 'start'});
                 label.style.fontSize = `${13 / scale}px`;
@@ -105,8 +107,9 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
             }
             markers.append(group);
         });
-        if (!provinceLevel && initialBox[2] / view[2] >= cityLabelZoom) renderCityLabels(scale, selected);
-        renderProvinceLabels(scale);
+        if (!photoMap && !provinceLevel && initialBox[2] / view[2] >= cityLabelZoom) renderCityLabels(scale, selected);
+        const stackBounds = photoMap?.render(view, scale, !!gesture);
+        renderProvinceLabels(scale, stackBounds);
         const insetLabel = canvas.querySelector('.travel-map-inset-label');
         if (insetLabel) {
             const insetMatrix = insetLabel.getScreenCTM();
@@ -164,7 +167,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
                 occupied.push(areaAt(...position));
             });
     }
-    function renderProvinceLabels(scale) {
+    function renderProvinceLabels(scale, stackBounds) {
         if (!provinceLabels) return;
         provinceLabels.replaceChildren();
         const selected = placeById.get(selectedId);
@@ -179,6 +182,13 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
             return [box.x, box.y, box.x + box.width, box.y + box.height];
         });
         const cityNames = new Set(cityLabels.map(label => label.textContent));
+        if (stackBounds) {
+            const left = view[0] - (svg.clientWidth / scale - view[2]) / 2;
+            const top = view[1] - (svg.clientHeight / scale - view[3]) / 2;
+            for (const [x, y, right, bottom] of stackBounds) {
+                occupied.push([left + x / scale, top + y / scale, left + right / scale, top + bottom / scale]);
+            }
+        }
         markers.querySelectorAll('.travel-map-pin').forEach(pin => {
             const center = placeById.get(pin.dataset.cityId)?.center;
             const radius = pin.classList.contains('is-selected') ? 9 : 5;
@@ -201,6 +211,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
             ...places.filter(city => hasRecord(city.id)).map(city => city.province)]) : null;
         ordered.forEach(province => {
             if (overviewNames && !overviewNames.has(province.name)) return;
+            if (stackBounds && (recordedProvinces.has(province.name) || area(province) * scale * scale < 2400)) return;
             const name = provinceName(province.name);
             if (cityNames.has(name)) return;
             const bounds = province.bounds;
@@ -217,7 +228,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
                 x = Math.max(frame[0] - box.x, Math.min(frame[2] - box.x - box.width, x));
                 y = Math.max(frame[1] - box.y, Math.min(frame[3] - box.y - box.height, y));
             }
-            const offsets = national
+            const offsets = stackBounds ? [[0, 0]] : national
                 ? nationalOffsets
                 : active ? [[0, 0], [0, -16], [0, 16]] : [[0, 0]];
             const offset = offsets.find(([dx, dy]) => {
@@ -283,21 +294,23 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         renderMarkers();
         if (mode === 'atlas') onViewChange([...view]);
     }
+    function zoomAt(zoom, [x, y], offsetX = 0, offsetY = 0) {
+        zoom = Math.max(1, Math.min(12, zoom));
+        const width = initialBox[2] / zoom;
+        const height = initialBox[3] / zoom;
+        view = zoom <= 1.01 ? [...initialBox] : [x - width / 2 - offsetX / zoom, y - height / 2 - offsetY / zoom, width, height];
+        applyView();
+    }
     function zoomBy(factor, center) {
         cancelViewAnimation();
         if (!mapReady) return;
-        const zoom = Math.max(1, Math.min(12, initialBox[2] / view[2] * factor));
-        const target = center || [view[0] + view[2] / 2, view[1] + view[3] / 2];
-        const width = initialBox[2] / zoom;
-        const height = initialBox[3] / zoom;
-        view = zoom === 1 ? [...initialBox] : [target[0] - width / 2, target[1] - height / 2, width, height];
-        applyView();
+        zoomAt(initialBox[2] / view[2] * factor, center || [view[0] + view[2] / 2, view[1] + view[3] / 2]);
     }
     root.querySelectorAll('[data-travel-zoom]').forEach(button => button.addEventListener('click', () => {
         if (button.dataset.travelZoom === 'reset') {
             cancelViewAnimation(); view = [...initialBox]; applyView();
         }
-        else zoomBy(button.dataset.travelZoom === 'in' ? 1.5 : 1 / 1.5, placeById.get(selectedId)?.center);
+        else zoomBy(button.dataset.travelZoom === 'in' ? 1.5 : 1 / 1.5, photoMap?.center || placeById.get(selectedId)?.center);
     }));
     function pointInMap(event) {
         const point = svg.createSVGPoint();
@@ -508,7 +521,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         };
     }
     function showProvinceHover(event, city) {
-        if (provinceLevel) return false;
+        if (provinceLevel || photoMap) return false;
         // 放大后城市已足够大，可直接点选，不再弹出省份浮层。
         if (!mapReady || mode !== 'atlas' || root.dataset.zoomed === 'true'
             || event.pointerType !== 'mouse' || !mouseMagnifier.matches) {
@@ -541,9 +554,67 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         else scheduleProvinceHide();
         return true;
     }
-    svg.addEventListener('pointerdown', event => {
-        if (!mapReady || event.button !== 0 || !event.isPrimary) return;
+    // 地图和照片叠共享手势。触点数变化时重新取锚点，抬起一指可以继续拖动。
+    function touchPosition(touches) {
+        const a = touches[0];
+        const b = touches[1] || a;
+        return {
+            x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+            span: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+        };
+    }
+    function beginGesture(touches) {
+        const {x, y, span} = touchPosition(touches);
+        const rect = svg.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const units = Math.max(initialBox[2] / rect.width, initialBox[3] / rect.height);
+        const zoom = initialBox[2] / view[2];
+        const anchor = [view[0] + view[2] / 2 + (x - cx) * units / zoom,
+            view[1] + view[3] / 2 + (y - cy) * units / zoom];
+        gesture = {x, y, span, cx, cy, units, zoom, anchor};
+    }
+    stage.addEventListener('touchstart', event => {
+        if (!mapReady) return;
+        cancelViewAnimation();
+        hideProvinceFocus();
+        tooltip.hidden = true;
+        pendingMapCity = '';
+        suppressClick = event.touches.length > 1;
+        if (suppressClick) event.preventDefault();
+        else if (root.dataset.zoomed !== 'true') return; // 全国视图允许单指滚动页面。
+        beginGesture(event.touches);
+    }, {passive: false});
+    stage.addEventListener('touchmove', event => {
+        if (!gesture) return;
+        const {x, y, span} = touchPosition(event.touches);
+        if (!suppressClick && Math.hypot(x - gesture.x, y - gesture.y) < 5) return;
+        event.preventDefault();
+        suppressClick = true;
+        if (event.touches.length > 1 && !gesture.span) return beginGesture(event.touches);
+        const {anchor, units, cx, cy, zoom} = gesture;
+        zoomAt(gesture.span ? zoom * span / gesture.span : zoom, anchor, (x - cx) * units, (y - cy) * units);
+    }, {passive: false});
+    function endGesture(event) {
+        if (!gesture) return;
+        if (event.type === 'touchend' && event.touches.length) return beginGesture(event.touches);
+        gesture = null;
+        if (suppressClick && photoMap) renderMarkers();
+    }
+    stage.addEventListener('touchend', endGesture);
+    stage.addEventListener('touchcancel', endGesture);
+    window.addEventListener('blur', endGesture);
+    stage.addEventListener('pointerdown', event => {
+        if (event.isPrimary) suppressClick = false;
+    }, true);
+    stage.addEventListener('click', event => {
+        if (!suppressClick || !event.detail) return;
         suppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
+    svg.addEventListener('pointerdown', event => {
+        if (!mapReady || event.pointerType === 'touch' || event.button !== 0 || !event.isPrimary) return;
         pendingMapCity = event.target.closest('[data-city-id]')?.dataset.cityId || '';
         if (event.pointerType !== 'mouse') hideProvinceFocus();
         cancelViewAnimation();
@@ -553,6 +624,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         svg.setPointerCapture(event.pointerId);
     });
     svg.addEventListener('pointermove', event => {
+        if (event.pointerType === 'touch') return;
         if (drag?.pointerId === event.pointerId) {
             if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 5) drag.moved = true;
             if (drag.moved) {
@@ -568,7 +640,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         }
         const city = placeById.get(event.target.closest('[data-city-id]')?.dataset.cityId);
         if (showProvinceHover(event, city)) return;
-        if (!city) { tooltip.hidden = true; return; }
+        if (!city || (photoMap && !hasRecord(city.id))) { tooltip.hidden = true; return; }
         tooltip.textContent = `${shortName(city.name)}${hasRecord(city.id) ? ` · ${photoCount(city.id)} 张照片` : ''}`;
         tooltip.hidden = false;
         const bounds = tooltip.parentElement.getBoundingClientRect();
@@ -595,19 +667,17 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
     mouseMagnifier.addEventListener('change', hideProvinceFocus);
     window.addEventListener('keydown', event => { if (event.key === 'Escape') hideProvinceFocus(); });
     svg.addEventListener('click', event => {
-        if (suppressClick) {
-            suppressClick = false;
-            pendingMapCity = '';
-            event.preventDefault();
-            return;
-        }
         const id = pendingMapCity || event.target.closest('[data-city-id]')?.dataset.cityId;
         pendingMapCity = '';
-        if (id && hasRecord(id)) onSelect(id, {scroll: true, focus: true});
+        if (photoMap) photoMap.select(id, false);
+        else if (id && hasRecord(id)) onSelect(id, {scroll: true, focus: true});
     });
     svg.addEventListener('keydown', event => {
-        if (event.key === '+' || event.key === '=') { event.preventDefault(); zoomBy(1.5); return; }
-        if (event.key === '-') { event.preventDefault(); zoomBy(1 / 1.5); return; }
+        if (event.key === '+' || event.key === '=' || event.key === '-') {
+            event.preventDefault();
+            zoomBy(event.key === '-' ? 1 / 1.5 : 1.5, placeById.get(selectedId)?.center || photoMap?.center);
+            return;
+        }
         if (event.key === '0') { event.preventDefault(); cancelViewAnimation(); view = [...initialBox]; applyView(); return; }
         const direction = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
         const activate = event.key === 'Enter' || event.key === ' ';
@@ -616,7 +686,10 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         const current = placeById.get(selectedId) || placeById.get(defaultPlace) || places.find(city => hasRecord(city.id));
         if (!current?.center) return;
         if (activate) {
-            if (hasRecord(current.id)) onSelect(current.id, {scroll: true, focus: true});
+            if (hasRecord(current.id)) {
+                if (photoMap) photoMap.select(current.id, true);
+                else onSelect(current.id, {scroll: true, focus: true});
+            }
             return;
         }
         let nearest;
@@ -635,8 +708,9 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
         selectedId = nearest.id;
         paths.forEach((items, id) => items.forEach(path => path.classList.toggle('is-selected', id === selectedId)));
         renderMarkers();
+        photoMap?.highlight(selectedId);
         const live = root.querySelector('#travelStatus');
-        if (live) live.textContent = cityDescription(nearest) + '，按回车打开相册。';
+        if (live) live.textContent = cityDescription(nearest) + (photoMap ? '，按回车查看景点。' : '，按回车打开相册。');
     });
 
     function setMapStatus(message) {
@@ -696,6 +770,7 @@ export function createMap({root, stats, defaultPlace, onSelect, onViewChange = (
             mapReady = true;
             mapStatus.hidden = true;
             onReady(places);
+            photoMap?.prepare(places, provinceCityName);
             applyView();
         } catch (error) {
             setMapStatus('地图交互暂时不可用，仍可查看已记录城市的相册。');

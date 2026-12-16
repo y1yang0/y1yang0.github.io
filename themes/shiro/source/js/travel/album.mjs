@@ -204,7 +204,7 @@ export function createAlbum({root, albums, stats, available = true, places = [],
             return height / width;
         });
         if (!ratios.every(ratio => Number.isFinite(ratio) && ratio > 0)) return;
-        // 测量未旋转的 figure，包含图片边框、说明文字、文件大小和加载状态。
+        // 测量整张照片的布局高度，包含说明文字、文件大小和加载状态。
         const measure = () => {
             const width = group.getBoundingClientRect().width;
             const boxes = photos.map(photo => photo.button.parentElement.getBoundingClientRect());
@@ -343,8 +343,6 @@ export function createAlbum({root, albums, stats, available = true, places = [],
                 image.style.aspectRatio = ratio;
                 button.style.aspectRatio = ratio;
                 const index = gallery.length;
-                // 跨记录沿用相册序号，重新打开相册时倾斜方向仍然一致。
-                figure.dataset.photoTilt = index % 2 ? 'right' : 'left';
                 const caption = make('figcaption');
                 if (text(photo.caption)) caption.append(document.createTextNode(photo.caption));
                 const metadata = make('span', 'image-file-meta');

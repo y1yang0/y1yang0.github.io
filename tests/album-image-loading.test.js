@@ -161,23 +161,26 @@ test('every album image has caption size metadata, including an empty annotation
   } finally { f.dispose(); }
 });
 
-test('相册照片跨记录固定交替倾斜，重新打开方向不变且说明和加载状态保持完整', async () => {
+test('重新打开相册保留各景点的照片顺序、说明和加载状态', async () => {
   const f = await fixture({ firstCount: 3, splitEntries: true });
   try {
-    const photos = f.renderFirst();
-    const readTilts = () => [...f.root.querySelectorAll('.travel-photo')].map(figure => figure.dataset.photoTilt);
-    assert.deepEqual(readTilts(), ['left', 'right', 'left']);
-    assert.ok(photos.every(photo => photo.button.parentElement.querySelector('figcaption') && photo.button.getAttribute('aria-label')));
-    assert.equal(f.root.querySelectorAll('.travel-entry').length, 2);
-    assert.equal(f.root.querySelectorAll('.travel-entry')[1].querySelector('.travel-photo').dataset.photoTilt, 'right');
+    function checkAlbum() {
+      const photos = f.renderFirst();
+      const entries = [...f.root.querySelectorAll('.travel-entry')];
+      assert.deepEqual(entries.map(entry => [...entry.querySelectorAll('img')].map(image => image.alt)),
+        [['a1'], ['a2', 'a3']]);
+      assert.ok(photos.every(photo => photo.button.getAttribute('aria-label')));
+      const captions = [...f.root.querySelectorAll('figcaption')];
+      assert.deepEqual(captions.map(caption => caption.firstChild.nodeValue), ['注解 1', null, '注解 3']);
+      assert.equal(photos[0].progress.textContent, '加载中…');
+    }
+    checkAlbum();
     f.album.hide();
-    f.renderFirst();
-    assert.deepEqual(readTilts(), ['left', 'right', 'left']);
-    assert.equal(f.album.photos[0].progress.textContent, '加载中…');
+    checkAlbum();
   } finally { f.dispose(); }
 });
 
-test('相邻一竖两横自动成组，覆盖竖图的三种位置且保留点击、字幕与倾斜顺序', async () => {
+test('相邻一竖两横自动成组，竖图在任意位置均保留原图顺序、点击索引和说明', async () => {
   for (let portraitIndex = 0; portraitIndex < 3; portraitIndex += 1) {
     const photoOverrides = Array.from({ length: 3 }, (_, index) => index === portraitIndex
       ? { width: 480, height: 640 } : { width: 640, height: 480 });
@@ -194,7 +197,6 @@ test('相邻一竖两横自动成组，覆盖竖图的三种位置且保留点�
       assert.equal(figures[portraitIndex].dataset.photoLayout, 'portrait');
       assert.deepEqual(figures.filter((_, index) => index !== portraitIndex).map(figure => figure.dataset.photoLayout),
         ['landscape-top', 'landscape-bottom']);
-      assert.deepEqual(figures.map(figure => figure.dataset.photoTilt), ['left', 'right', 'left']);
       assert.deepEqual([...f.root.querySelectorAll('.travel-photo img')].map(image => image.alt), ['a1', 'a2', 'a3']);
       photos.forEach((photo, index) => {
         assert.equal(figures[index].querySelector('button'), photo.button);
@@ -206,6 +208,7 @@ test('相邻一竖两横自动成组，覆盖竖图的三种位置且保留点�
       assert.ok(f.opened.every((call, index) => call.button === photos[index].button && !call.options.retry));
       f.album.hide();
       f.renderFirst();
+      assert.deepEqual([...f.root.querySelectorAll('.travel-photo-mixed img')].map(image => image.alt), ['a1', 'a2', 'a3']);
       assert.deepEqual([...f.root.querySelectorAll('.travel-photo')].map(figure => figure.dataset.photoLayout),
         figures.map(figure => figure.dataset.photoLayout));
     } finally { f.dispose(); }

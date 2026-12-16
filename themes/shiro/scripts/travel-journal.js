@@ -85,12 +85,17 @@ hexo.extend.helper.register('travel_album_index', function (page = this.page, co
     .map(({ id, name, province }) => {
       const photos = albums[id].entries.flatMap(entry => entry.photos || []);
       const cover = photos.find(photo => preferred.has(path.basename(photo.src))) || photos[0];
+      const coverUrl = cover?.preview || cover?.src || '';
+      // 叠在封面后的照片只露一角，复用地图缩略图，不为装饰请求原图。
+      const backs = new Set(photos.map(photo => photo.thumbnail).filter(src => src && src !== cover?.thumbnail));
       return {
         id: String(id),
         name: country.mapLevel === 'province' ? name : name.replace(/(?:特别行政区|自治州|地区|市)$/u, ''),
         province: country.mapLevel === 'province' || name === province ? '' : province,
         photos: byPlace[id].photos,
-        cover: cover?.preview || cover?.src || ''
+        cover: coverUrl,
+        thumbnail: cover?.thumbnail || coverUrl,
+        backs: [...backs].slice(0, 2)
       };
     }).sort((a, b) => b.photos - a.photos);
 });

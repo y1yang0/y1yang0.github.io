@@ -1,5 +1,5 @@
 // Keep the photo index and the map as two views of the same set of albums.
-export function createDirectory({root, albums, onSelect, onMap}) {
+export function createDirectory({root, albums, onSelect, onMap, onModeChange = () => {}}) {
     const search = root.querySelector('#travelSearch');
     const modes = root.querySelectorAll('.travel-modes button');
     const covers = root.querySelector('.travel-covers');
@@ -9,7 +9,7 @@ export function createDirectory({root, albums, onSelect, onMap}) {
     const normalize = text => String(text || '').normalize('NFKC').trim().toLowerCase();
     const cards = [...covers.children].map(link => {
         const album = albums[link.dataset.album];
-        const image = link.querySelector('img');
+        const image = link.querySelector('.travel-cover-frame img');
         const province = link.querySelector('.travel-cover-label span:not(.travel-count)')?.textContent;
         const name = normalize([album?.name, province].join(' '));
         const entries = (album?.entries || []).map(entry => ({
@@ -46,6 +46,7 @@ export function createDirectory({root, albums, onSelect, onMap}) {
         root.dataset.mode = mode;
         for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
         back.textContent = mode === 'map' ? '返回地图' : '全部相册';
+        onModeChange(mode);
         if (mode === 'map') onMap();
     }
 
@@ -72,12 +73,15 @@ export function createDirectory({root, albums, onSelect, onMap}) {
                 search.value = query;
                 filter();
             }
-            if (mode && root.dataset.mode !== mode) setMode(mode);
+            if (mode && (root.dataset.mode !== mode || ![...modes].some(button =>
+                button.dataset.mode === mode && button.getAttribute('aria-pressed') === 'true'))) setMode(mode);
         },
         snapshot() { return {mode: root.dataset.mode, query: search.value}; },
-        focus(id) {
+        focus(id, stop) {
             const target = root.dataset.mode === 'map'
-                ? [...root.querySelectorAll('#travelAlbumCities button')].find(button => button.dataset.cityId === id)
+                ? [...root.querySelectorAll('.travel-album-cities:not([hidden]) button:not([hidden])')]
+                    .find(button => button.dataset.cityId === id && (button.dataset.stop === undefined || Number(button.dataset.stop) === stop))
+                    || root.querySelector('#travelMap')
                 : cards.find(card => card.link.dataset.album === id)?.link;
             (target && !target.hidden ? target : search).focus({preventScroll: true});
         }

@@ -626,9 +626,18 @@ test('Hexo 实际渲染：首页、归档、文章、About 和两国 Journal 均
         for (const cover of covers) {
           const album = journal.albums[cover.dataset.album];
           const photos = album.entries.flatMap(entry => entry.photos || []);
+          const backs = [...cover.querySelectorAll('.travel-cover-back')];
+          const src = cover.querySelector('.travel-cover-frame img')?.getAttribute('src');
+          const front = photos.find(photo => (photo.preview || photo.src) === src);
+          const others = new Set(photos.map(photo => photo.thumbnail).filter(url => url && url !== front?.thumbnail));
+          assert.equal(backs.length, Math.min(2, others.size), route);
+          for (const back of backs) {
+            assert.ok(others.delete(back.getAttribute('src')), route);
+            assert.equal(back.getAttribute('alt'), '', route);
+            assert.equal(back.getAttribute('loading'), 'lazy', route);
+          }
           if (!photos.length) continue;
-          const src = cover.querySelector('img').getAttribute('src');
-          assert.ok(photos.some(photo => (photo.preview || photo.src) === src), route);
+          assert.ok(front, route);
           assert.ok(photos.filter(photo => photo.src.startsWith('/images/travel/'))
             .every(photo => photo.preview?.startsWith('/journal/previews/') && photo.previewBytes > 0));
         }

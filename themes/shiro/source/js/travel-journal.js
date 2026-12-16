@@ -2,13 +2,14 @@ async function initializeJournal() {
     const root = document.getElementById('travelJournal');
     if (!root) return;
     const revision = new URL(import.meta.url).search;
-    const [albumModule, mapModule, viewerModule, navigationModule, directoryModule, loadingModule] = await Promise.all([
+    const [albumModule, mapModule, viewerModule, navigationModule, directoryModule, loadingModule, photoMapModule] = await Promise.all([
         import(new URL(`./travel/album.mjs${revision}`, import.meta.url)),
         import(new URL(`./travel/map.mjs${revision}`, import.meta.url)),
         import(new URL(`./travel/photo-viewer.mjs${revision}`, import.meta.url)),
         import(new URL(`./travel/navigation.mjs${revision}`, import.meta.url)),
         import(new URL(`./travel/directory.mjs${revision}`, import.meta.url)),
-        import(new URL(`./image-loading.mjs${revision}`, import.meta.url))
+        import(new URL(`./image-loading.mjs${revision}`, import.meta.url)),
+        import(new URL(`./travel/photo-map.mjs${revision}`, import.meta.url))
     ]);
     const imageLoader = loadingModule.createImageLoader();
     window.addEventListener('pagehide', event => { if (!event.persisted) imageLoader.dispose(); });
@@ -39,7 +40,7 @@ async function initializeJournal() {
     let pendingStop = -1;
     function openAlbum(id, {stop = -1, ...options} = {}) {
         if (root.dataset.view === 'atlas') {
-            const travelIndex = {...directory.snapshot(), id, top: window.scrollY};
+            const travelIndex = {...directory.snapshot(), id, stop, top: window.scrollY};
             history.replaceState({...history.state, travelIndex}, '', location.href);
         }
         pendingStop = stop;
@@ -48,11 +49,24 @@ async function initializeJournal() {
     }
     const directory = directoryModule.createDirectory({
         root, albums, onSelect: openAlbum,
+        onModeChange(mode) {
+            // Keep the current view in shared links and when switching countries.
+            const viewURL = href => {
+                const url = new URL(href);
+                if (mode === 'map') url.searchParams.set('view', 'map');
+                else if (url.searchParams.get('view') === 'map') url.searchParams.delete('view');
+                return url;
+            };
+            for (const link of document.querySelectorAll('.travel-country-tabs a')) link.href = viewURL(link.href);
+            const travelIndex = {...history.state?.travelIndex, mode};
+            history.replaceState({...history.state, travelIndex}, '', viewURL(location.href));
+        },
         onMap: () => map.showAtlas(navigation.atlasView)
     });
     const stops = directoryModule.createStops({root, onSelect: openAlbum});
     const map = mapModule.createMap({
         root, stats, defaultPlace: journal.defaultPlace,
+        photoMap: Object.keys(albums).length ? photoMapModule.createPhotoMap({root, albums, onSelect: openAlbum}) : null,
         onSelect: openAlbum,
         onViewChange: view => navigation?.setAtlasView(view),
         onReady: places => {
@@ -90,7 +104,7 @@ async function initializeJournal() {
     }
     function renderRoute(route, {atlasView, scroll = false, focus = false} = {}) {
         const origin = history.state?.travelIndex;
-        directory.restore(origin);
+        directory.restore(origin || {mode: root.dataset.mode});
         if (!route.place) {
             root.dataset.view = 'atlas';
             viewer.close();
@@ -100,7 +114,7 @@ async function initializeJournal() {
             map.showAtlas(atlasView);
             live.textContent = recordsAvailable ? `已返回${root.dataset.mode === 'map' ? '旅行地图' : '全部相册'}。` : recordsUnavailable;
             if (scroll) window.scrollTo({top: origin?.top || 0, behavior: 'instant'});
-            if (focus) directory.focus(origin?.id);
+            if (focus) directory.focus(origin?.id, origin?.stop);
             return;
         }
         const place = map.getPlace(route.place) || fallbackPlaces.get(route.place);

@@ -14,11 +14,24 @@
 </svg>
 {% endmacro %}
 
+{% macro calendar_icon() -%}
+<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>
+{%- endmacro %}
+{% macro words_icon() -%}
+<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h12M4 15h16M4 20h8"/></svg>
+{%- endmacro %}
 {% macro meta(post) %}
 <div class="article-meta">
-    <span class="article-meta-item"><a href="{{ url_for('archives/' + date(post.date, 'YYYY') + '/') }}"><time datetime="{{ date(post.date, 'YYYY-MM-DD') }}">{{ date(post.date, 'MMMM D, YYYY') }}</time></a></span>
-    {% if post.content %}<span class="article-meta-item"><span aria-hidden="true">·</span><span>{{ wordcount(post.content) }} words</span></span>{% endif %}
-    {% if post.categories.length %}<span class="article-meta-item"><span aria-hidden="true">·</span><span>{% for cat in post.categories.toArray() %}<a href="{{ url_for(cat.path) }}">{{ cat.name }}</a>{% if not loop.last %}<span aria-hidden="true"> / </span>{% endif %}{% endfor %}</span></span>{% endif %}
+    <a class="article-meta-item" href="{{ url_for('archives/' + date(post.date, 'YYYY') + '/') }}">
+        {{ calendar_icon() }}
+        <time datetime="{{ date(post.date, 'YYYY-MM-DD') }}">{{ date(post.date, 'MMMM D, YYYY') }}</time>
+    </a>
+    {% if post.content %}
+    <span class="article-meta-item">
+        {{ words_icon() }}
+        {{ wordcount(post.content) }} words
+    </span>
+    {% endif %}
 </div>
 {% endmacro %}
 {% macro render_tag(tag, show_count=false) %}<a class="tag-pill" href="{{ url_for(tag.path) }}">{{ tag.name }}{% if show_count %} <span>{{ tag.length }}</span>{% endif %}</a>{% endmacro %}
