@@ -152,7 +152,7 @@ test('静态页面默认暖纸，红印不再具有菜单结构或弹出菜单�
     theme: { menu: [], site: { rss: { enabled: false } } }, is_post: () => false
   });
   assert.match(rendered, /class="site-title"[^]*楊易/);
-  assert.match(rendered, /class="site-subtitle">Yi Yang/);
+  assert.doesNotMatch(rendered, />Yi Yang</);
   assert.match(rendered, /<svg class="theme-seal"[^>]*data-seal-text="𓄃"/);
   assert.match(rendered, /<path class="seal-symbol"[^>]* d="M/);
   assert.doesNotMatch(rendered, /<text class="seal-text"/);
@@ -238,7 +238,7 @@ test('中英字体按用途分工，页面标题使用文楷，长文、代码�
   }
   assert.match(fontFor('.site-title'), /var\(--display\)/);
   assert.match(fontFor('.shiro-note'), /var\(--display\)/);
-  for (const selector of ['.site-subtitle', '.site-nav']) assert.match(fontFor(selector), /var\(--editorial\)/);
+  assert.match(fontFor('.site-nav'), /var\(--editorial\)/);
   for (const selector of ['body', '.prose-shiro', '.entry-excerpt', '.toc']) assert.match(fontFor(selector), /var\(--serif\)/);
   assert.equal(fontFor('.prose-shiro code'), 'var(--mono)');
   const travel = fs.readFileSync(path.join(rootDir, 'source/css/travel-journal.css'), 'utf8');
@@ -255,9 +255,10 @@ test('纸张、印章、首页与直线归档使用 Shiro 视觉，阅读和旅�
   assert.equal(paper['max-width'], '1024px');
   assert.equal(paper['box-shadow'], undefined);
   assert.equal(paper['border-radius'], undefined);
-  assert.match(header, /class="lake-art"/);
+  assert.doesNotMatch(header, /lake-art|home-intro/);
+  assert.doesNotMatch(css, /\.home-page\b/);
   assert.match(index, /class="post-topics"/);
-  for (const asset of ['lake.webp', 'study.webp', 'paper.svg']) {
+  for (const asset of ['lake.webp', 'lake-left.webp', 'study.webp', 'paper.svg']) {
     assert.ok(fs.existsSync(path.join(rootDir, 'source/art', asset)), asset);
   }
   assert.match(css, /\.site-header \{position:relative/);
@@ -567,9 +568,16 @@ test('Hexo 实际渲染：首页、归档、文章、About 和两国 Journal 均
   await hexo.load();
   const paperRules = require('cssom').parse(fs.readFileSync(path.join(rootDir, 'source/css/journal.css'), 'utf8'))
     .cssRules.filter(rule => rule.selectorText?.includes('.shiro-paper') && rule.style['max-width']);
-  const routes = ['index.html', ...hexo.route.list().filter(route => /^page\/\d+\/index\.html$/.test(route)),
-    'archives/index.html', 'categories/index.html', 'categories/Compiler/index.html', 'about/index.html',
-    '2024/12/30/anatomy-go-race-crash/index.html', 'journal/index.html', 'journal/japan/index.html'];
+  const goCompilerTopics = ['categories/Compiler/', 'categories/Golang/'];
+  assert.ok(!hexo.route.list().includes('categories/Compiler/Golang/index.html'));
+  const postCategories = {
+    '2023/05/27/golang-sccp/index.html': goCompilerTopics,
+    '2024/12/30/anatomy-go-race-crash/index.html': ['categories/Golang/']
+  };
+  const routes = ['archives/index.html', 'index.html', ...hexo.route.list().filter(route => /^page\/\d+\/index\.html$/.test(route)),
+    'categories/index.html', ...goCompilerTopics.map(topic => `${topic}index.html`), 'about/index.html',
+    ...Object.keys(postCategories), 'journal/index.html', 'journal/japan/index.html'];
+  let archiveHeader;
   for (const route of routes) {
     const stream = hexo.route.get(route);
     assert.ok(stream, route);
@@ -585,7 +593,31 @@ test('Hexo 实际渲染：首页、归档、文章、About 和两国 Journal 均
       assert.ok(matchingWidths.length, route);
       assert.ok(matchingWidths.every(rule => rule.style['max-width'] === '1024px'), route);
       assert.ok(doc.querySelector('.site-title a'), route);
-      assert.equal(doc.querySelectorAll('.lake-art').length, route === 'index.html' ? 1 : 0, route);
+      const sharedHeader = paper.querySelector(':scope > .site-header').cloneNode(true);
+      const currentTab = sharedHeader.querySelector('.site-nav [aria-current="page"]');
+      const expectedTab = route.startsWith('journal/') ? 'Journal' : route.startsWith('about/') ? 'About'
+        : /^(archives|categories)\//.test(route) ? 'Archives' : /^(index\.html|page\/)/.test(route) ? 'Home' : null;
+      assert.equal(currentTab?.textContent.trim() ?? null, expectedTab, route);
+      currentTab?.removeAttribute('aria-current');
+      sharedHeader.querySelector('.reading-progress')?.remove();
+      if (route === 'archives/index.html') archiveHeader = sharedHeader.innerHTML.trim();
+      else assert.equal(sharedHeader.innerHTML.trim(), archiveHeader, route);
+
+      const intro = doc.querySelector('.home-intro');
+      if (route === 'index.html') {
+        assert.equal(intro?.parentElement.id, 'main');
+        assert.equal(intro.nextElementSibling.id, 'writing');
+        assert.equal(intro.textContent.trim(), hexo.theme.config.journal.motto);
+        assert.equal(intro.querySelector('h1.shiro-note').textContent, '致广大，尽精微。');
+        const art = [...intro.querySelectorAll(':scope > img')];
+        assert.deepEqual(art.map(img => img.className), ['lake-art-left', 'lake-art']);
+        assert.ok(art.every(img => img.getAttribute('alt') === '' && img.parentElement === intro));
+        assert.match(art[0].getAttribute('src'), /^\/art\/lake-left\.webp\?v=[\da-f]{12}$/);
+        assert.match(art[1].getAttribute('src'), /^\/art\/lake\.webp\?v=[\da-f]{12}$/);
+      } else {
+        assert.equal(intro, null, route);
+        assert.equal(doc.querySelector('.lake-art, .lake-art-left'), null, route);
+      }
       assert.equal(doc.querySelector('.entry-art'), null, route);
       assert.ok(doc.querySelector('#openSearch'), route);
       assert.match(doc.querySelector('#postSearch').dataset.index, /^\/search\.json\?v=[\da-f]{12}$/, route);
@@ -600,7 +632,28 @@ test('Hexo 实际渲染：首页、归档、文章、About 和两国 Journal 均
       assert.ok(doc.querySelector('.site-nav a[href="/journal/"]'), route);
       assert.ok(doc.querySelector('script[src^="/js/main.js?v="]'), route);
       assert.equal(doc.querySelector('.journal-hero'), null, route);
-      if (route === 'archives/index.html' || route === 'categories/Compiler/index.html') {
+      if (postCategories[route]) {
+        const header = doc.querySelector('.post-page .article-header');
+        assert.equal(header.firstElementChild.tagName, 'H1', route);
+        assert.equal(header.querySelector('.article-topics'), null, route);
+        const details = header.querySelector('.post-byline > .article-meta');
+        assert.ok(details.querySelector('time[datetime]'), route);
+        assert.match(details.textContent, /\b\d+(?:\.\d+)?k?\s+words\b/, route);
+        const links = [...details.querySelectorAll('.article-meta-categories a')];
+        assert.deepEqual(links.map(link => link.getAttribute('href')).sort(), postCategories[route].map(topic => `/${topic}`), route);
+      }
+      const selectedTopic = goCompilerTopics.find(topic => route === `${topic}index.html`);
+      if (route === 'archives/index.html' || selectedTopic) {
+        for (const topic of goCompilerTopics) {
+          const filter = doc.querySelector(`.river-filter a[data-topic="${topic}"]`);
+          assert.equal(filter?.dataset.title, topic.split('/')[1], route);
+          assert.equal(filter.getAttribute('aria-current'), topic === selectedTopic ? 'page' : null, route);
+        }
+        for (const slug of ['golang-sccp', 'golang-licm']) {
+          const entry = doc.querySelector(`.river-entry h3 a[href$="/${slug}/"]`)?.closest('.river-entry');
+          assert.deepEqual(entry?.dataset.topics.split('|').filter(Boolean).sort(), goCompilerTopics, route);
+          assert.ok(!entry.classList.contains('is-muted'), route);
+        }
         const count = doc.querySelector('.visually-hidden[data-river-count][aria-live="polite"]');
         assert.ok(count?.textContent.includes('posts'), route);
         assert.ok(doc.querySelector('#y2026 .milestone-badge'), route);

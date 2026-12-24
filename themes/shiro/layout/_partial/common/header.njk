@@ -29,16 +29,11 @@
         </div>
     </div>
     <div class="site-brand">
-        {% if cover %}<img class="lake-art" src="{{ journal_asset('art/lake.webp') }}" alt="" width="2172" height="724" fetchpriority="high">{% endif %}
         <div class="signature" lang="zh-Hant">
-            {% if cover %}<h1 class="site-title">{% else %}<div class="site-title">{% endif %}<a href="{{ url_for('/') }}">{{ config.title | default('白夜書簡', true) }}</a>{% if cover %}</h1>{% else %}</div>{% endif %}
+            <div class="site-title"><a href="{{ url_for('/') }}">{{ config.title | default('白夜書簡', true) }}</a></div>
             <button id="themeToggle" class="theme-toggle" type="button" aria-label="当前主题：暖；点击切换为黑" title="当前主题：暖；点击切换为黑">
                 {{ ui.seal(theme.site.seal_text | default('𓄃', true)) }}
             </button>
-        </div>
-        <div class="byline">
-            {% if config.subtitle %}<span class="site-subtitle">{{ config.subtitle }}</span>{% endif %}
-            {% if cover and theme.journal.motto %}<span class="shiro-note" lang="zh-CN">{{ theme.journal.motto }}</span>{% endif %}
         </div>
     </div>
     {% if is_post() %}<div class="reading-progress" aria-hidden="true"><div id="readingProgress"></div></div>{% endif %}

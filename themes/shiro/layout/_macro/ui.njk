@@ -32,6 +32,17 @@
         {{ wordcount(post.content) }} words
     </span>
     {% endif %}
+    {% if post.categories.length %}
+    <span class="article-meta-item">
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+        <span class="article-meta-categories">
+            {% for cat in post.categories.toArray() %}
+            {% if not loop.first %}<span aria-hidden="true">/</span>{% endif %}
+            <a href="{{ url_for(cat.path) }}">{{ cat.name }}</a>
+            {% endfor %}
+        </span>
+    </span>
+    {% endif %}
 </div>
 {% endmacro %}
 {% macro render_tag(tag, show_count=false) %}<a class="tag-pill" href="{{ url_for(tag.path) }}">{{ tag.name }}{% if show_count %} <span>{{ tag.length }}</span>{% endif %}</a>{% endmacro %}

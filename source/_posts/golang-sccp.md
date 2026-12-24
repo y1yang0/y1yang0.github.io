@@ -2,7 +2,9 @@
 layout: post
 title:  "Sparse Conditional Constant Propagation in Golang"
 date:   2023-05-27
-categories: [Compiler, Golang]
+categories:
+  - [Compiler]
+  - [Golang]
 ---
 
 ### Introduction

@@ -2,7 +2,9 @@
 layout: post
 title:  "Loop Invariant Code Motion in Golang"
 date:   2023-08-27
-categories: [Compiler, Golang]
+categories:
+  - [Compiler]
+  - [Golang]
 ---
 
 Recently, I proposed [Loop Invariant Code Motion(LICM)](https://github.com/golang/go/pull/64815) in Golang, this patch isn't in the main branch. I mainly wanted to share some details and the design thinking.

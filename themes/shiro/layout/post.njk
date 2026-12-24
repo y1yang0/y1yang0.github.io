@@ -7,14 +7,6 @@
 {% set has_sidenotes = 'class="sidenote"' in page.content %}
 <article class="content-article post-page{% if article_toc or has_sidenotes %} has-contents{% else %} no-contents{% endif %}{% if has_sidenotes %} has-sidenotes{% endif %}{% if page.typography == 'fiction' %} fiction{% endif %}">
     <header class="article-header">
-        {% if page.categories.length %}
-        <div class="article-topics">
-            {% for cat in page.categories.toArray() %}
-            {% if not loop.first %}<span aria-hidden="true">/</span>{% endif %}
-            <a href="{{ url_for(cat.path) }}">{{ cat.name }}</a>
-            {% endfor %}
-        </div>
-        {% endif %}
         <h1>{{ page.title }}</h1>
         <div class="post-byline">
             {{ meta(page) }}

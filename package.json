@@ -13,6 +13,7 @@
     "version": "7.3.0"
   },
   "dependencies": {
+    "echarts": "6.1.0",
     "hexo": "^7.0.0",
     "hexo-generator-archive": "^2.0.0",
     "hexo-generator-category": "^2.0.0",
